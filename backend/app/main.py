@@ -52,7 +52,7 @@ def health():
 async def api_vectorize(
     file: UploadFile = File(...),
     mode: str = Form("color"),
-    preset: str = Form("logo"),
+    preset: str = Form("detailed"),
 ):
     if mode not in MODES:
         raise HTTPException(400, f"mod necunoscut: {mode}")
