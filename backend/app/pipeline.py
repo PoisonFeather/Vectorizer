@@ -10,6 +10,7 @@ used from the API, a CLI or a batch folder.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -49,15 +50,19 @@ def _flatten(img: Image.Image) -> Image.Image:
 
 
 def prepare(img: Image.Image, upscale: bool = True) -> Image.Image:
-    """Flatten transparency and (optionally) upscale small images.
+    """Flatten transparency, cap at 8 MP and (optionally) upscale small images.
 
     AI images are often 1024 px; tracing works better with a bit more room,
     and a 2x Lanczos upscale is cheap and gives smoother splines.
     """
     img = _flatten(img)
+    w, h = img.size
+    if w * h > 8_000_000:  # keep memory bounded (vtracer uses ~250 MB at 6 MP)
+        f = (8_000_000 / (w * h)) ** 0.5
+        img = img.resize((max(1, int(w * f)), max(1, int(h * f))), LANCZOS)
+        w, h = img.size
     if upscale and max(img.size) < 900:
         factor = 2.0 if max(img.size) < 600 else 1.5
-        w, h = img.size
         img = img.resize((int(w * factor), int(h * factor)), LANCZOS)
     return img
 
@@ -90,11 +95,23 @@ def otsu_threshold(gray: Image.Image) -> int:
     return threshold
 
 
+def _ensure_viewbox(svg: Path) -> None:
+    """vtracer writes width/height but no viewBox; add it so the SVG scales."""
+    text = svg.read_text(encoding="utf-8", errors="ignore")
+    if "viewBox" in text[:2000]:
+        return
+    m = re.search(r'<svg[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"', text)
+    if not m:
+        return
+    text = text.replace("<svg ", f'<svg viewBox="0 0 {m.group(1)} {m.group(2)}" ', 1)
+    svg.write_text(text, encoding="utf-8")
+
+
 def _trace_color(src: Path, dst: Path, preset: str) -> None:
     cp, ld, speckle = PRESETS.get(preset, PRESETS["logo"])
     kwargs = dict(
         colormode="color",
-        hierarchical="stacked",
+        hierarchical="cutout",
         mode="spline",
         filter_speckle=speckle,
         color_precision=cp,
@@ -113,6 +130,7 @@ def _trace_color(src: Path, dst: Path, preset: str) -> None:
         vtracer.convert_image_to_svg_py(str(src), str(dst), **kwargs)
     if not dst.exists() or dst.stat().st_size == 0:
         raise VectorizeError("vtracer nu a produs SVG")
+    _ensure_viewbox(dst)
 
 
 def _trace_bw(src: Path, dst: Path, out_dir: Path) -> None:

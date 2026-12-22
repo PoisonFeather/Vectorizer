@@ -75,6 +75,16 @@ docker run --rm -v "$PWD":/w -w /w python:3.12-slim bash -c \
 
 Sau în containerul de build: `docker run --rm vectorizer:dev python -m pytest -q backend/tests`.
 
+## Note tehnice
+
+- **vtracer 1.0** nu păstrează transparența (alpha → compus pe alb) și nu scrie `viewBox`;
+  pipeline-ul adaugă `viewBox="0 0 W H"` după trace ca SVG-ul să scaleze corect.
+- `hierarchical='cutout'` — formele sunt decupate una din alta (fără cusături între zone).
+- Imagini > **8 MP** sunt redimensionate înainte de trace (memorie ~250 MB la 6 MP).
+- Export: cairosvg scrie PDF/EPS **RGB** (fără CMYK/ICC). Pentru tipar cu spot-uri reale trebuie
+  probă / conversie separată.
+- Textul iese ca forme vectoriale; OCR + „fă text editabil” e următorul pas.
+
 ## Idei / următorii pași
 
 - detectarea textului (OCR) + buton „fă text editabil” (înlocuit blocul cu `<text>` + font ales de operator);
