@@ -124,7 +124,9 @@ def files(job_id: str, name: str):
         ".png": "image/png",
         ".jpg": "image/jpeg",
     }.get(path.suffix.lower(), "application/octet-stream")
-    return FileResponse(path, media_type=media, filename=name)
+    if media in ("image/svg+xml", "image/png", "image/jpeg"):
+        return FileResponse(path, media_type=media)  # inline (preview)
+    return FileResponse(path, media_type=media, filename=name)  # download
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND), html=True), name="static")

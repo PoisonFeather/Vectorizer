@@ -92,9 +92,7 @@ def otsu_threshold(gray: Image.Image) -> int:
 
 def _trace_color(src: Path, dst: Path, preset: str) -> None:
     cp, ld, speckle = PRESETS.get(preset, PRESETS["logo"])
-    vtracer.convert_image_to_svg_py(
-        str(src),
-        str(dst),
+    kwargs = dict(
         colormode="color",
         hierarchical="stacked",
         mode="spline",
@@ -107,6 +105,12 @@ def _trace_color(src: Path, dst: Path, preset: str) -> None:
         splice_threshold=45,
         path_precision=3,
     )
+    if hasattr(vtracer, "Config"):  # vtracer >= 1.0 API
+        cfg_kwargs = {k: v for k, v in kwargs.items() if k != "colormode"}
+        config = vtracer.Config(**cfg_kwargs)
+        config.convert_file(str(src), str(dst))
+    else:  # vtracer 0.6.x
+        vtracer.convert_image_to_svg_py(str(src), str(dst), **kwargs)
     if not dst.exists() or dst.stat().st_size == 0:
         raise VectorizeError("vtracer nu a produs SVG")
 
