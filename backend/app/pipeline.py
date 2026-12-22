@@ -107,7 +107,7 @@ def _ensure_viewbox(svg: Path) -> None:
     svg.write_text(text, encoding="utf-8")
 
 
-def _trace_color(src: Path, dst: Path, preset: str) -> None:
+def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=None) -> None:
     cp, ld, speckle = PRESETS.get(preset, PRESETS["logo"])
     kwargs = dict(
         colormode="color",
@@ -124,6 +124,10 @@ def _trace_color(src: Path, dst: Path, preset: str) -> None:
     )
     if hasattr(vtracer, "Config"):  # vtracer >= 1.0 API
         cfg_kwargs = {k: v for k, v in kwargs.items() if k != "colormode"}
+        if simplify is not None:
+            cfg_kwargs["simplify"] = float(simplify)
+        if max_colors:
+            cfg_kwargs["max_colors"] = int(max_colors)
         config = vtracer.Config(**cfg_kwargs)
         config.convert_file(str(src), str(dst))
     else:  # vtracer 0.6.x
@@ -178,7 +182,8 @@ def count_paths(svg: Path) -> int:
     return text.count("<path")
 
 
-def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo") -> dict:
+def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
+              simplify=None, max_colors=None) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats."""
     if mode not in MODES:
         raise VectorizeError(f"mod necunoscut: {mode}")
@@ -193,7 +198,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if mode == "bw":
         _trace_bw(prepared, svg, out_dir)
     else:
-        _trace_color(prepared, svg, preset)
+        _trace_color(prepared, svg, preset, simplify=simplify, max_colors=max_colors)
 
     pdf = out_dir / "out.pdf"
     eps = out_dir / "out.eps"

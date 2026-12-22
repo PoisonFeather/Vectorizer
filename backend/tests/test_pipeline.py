@@ -56,3 +56,12 @@ def test_vectorize_bw(tmp_path):
         p = out / name
         assert p.exists() and p.stat().st_size > 0, name
     assert stats["paths"] > 0
+
+
+def test_simplify_and_max_colors(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "simp"
+    stats = vectorize(src, out, mode="color", preset="detailed", simplify=2, max_colors=8)
+    assert (out / "out.svg").exists()
+    assert stats["paths"] > 0
+    assert stats["svg_bytes"] > 0

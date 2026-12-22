@@ -74,6 +74,13 @@
         <option value="photo">Foto / multe culori</option>
       </select>
     </label>
+    <label>Simplificare <span id="simplifyVal">1</span>
+      <input id="simplify" type="range" min="0" max="5" step="1" value="1" style="width:190px">
+    </label>
+    <label>Culori maxime (0 = auto)
+      <input id="maxcolors" type="number" min="0" max="256" step="1" value="0"
+             style="font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);width:120px">
+    </label>
     <button id="go">Vectorizează</button>
   </div>
   <div id="err"></div>
@@ -105,8 +112,11 @@
 <script>
 const $ = s => document.querySelector(s);
 const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('#preset');
+const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
 const go = $('#go'), err = $('#err');
 let currentFile = null;
+
+simplify.addEventListener('input', () => { simplifyVal.textContent = simplify.value; });
 
 function setFile(f){
   if(!f || !f.type.startsWith('image/')) return;
@@ -136,7 +146,8 @@ function showResult(j){
   $('#vec').src = u.svg + '?t=' + Date.now();
   $('#stats').textContent =
     s.width + '×' + s.height + ' px · ' + s.seconds + ' s · ' + s.paths + ' căi · SVG ' +
-    kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes);
+    kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes) +
+    (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
   setClip();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
@@ -156,6 +167,8 @@ go.addEventListener('click', async () => {
   fd.append('file', currentFile);
   fd.append('mode', mode.value);
   fd.append('preset', preset.value);
+  fd.append('simplify', simplify.value);
+  fd.append('max_colors', maxcolors.value || '0');
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}
