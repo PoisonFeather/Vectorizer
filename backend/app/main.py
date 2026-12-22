@@ -1,0 +1,130 @@
+"""Vectorizer — raster -> vector web service.
+
+POST /api/vectorize  (multipart: file, mode=color|bw, preset=logo|illustration|detailed|photo)
+GET  /api/health
+GET  /api/jobs/{id}
+GET  /files/{id}/{name}
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, UnidentifiedImageError
+
+from .pipeline import MODES, PRESETS, VectorizeError, vectorize
+
+ROOT = Path(__file__).resolve().parents[2]
+FRONTEND = ROOT / "frontend"
+DATA = Path(os.environ.get("VECTORIZER_DATA", str(ROOT / "data")))
+JOBS = DATA / "jobs"
+JOBS.mkdir(parents=True, exist_ok=True)
+
+MAX_UPLOAD = 40 * 1024 * 1024
+ALLOWED_SUFFIX = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+
+app = FastAPI(title="Vectorizer", version="0.1.0")
+
+
+def _job_urls(job_id: str) -> dict:
+    base = f"/files/{job_id}"
+    return {
+        "original": f"{base}/original.png",
+        "svg": f"{base}/out.svg",
+        "pdf": f"{base}/out.pdf",
+        "eps": f"{base}/out.eps",
+    }
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "vectorizer"}
+
+
+@app.post("/api/vectorize")
+async def api_vectorize(
+    file: UploadFile = File(...),
+    mode: str = Form("color"),
+    preset: str = Form("logo"),
+):
+    if mode not in MODES:
+        raise HTTPException(400, f"mod necunoscut: {mode}")
+    if mode == "color" and preset not in PRESETS:
+        raise HTTPException(400, f"preset necunoscut: {preset}")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, "fișier gol")
+    if len(raw) > MAX_UPLOAD:
+        raise HTTPException(413, "fișier prea mare (limită 40 MB)")
+
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(400, "fișierul nu este o imagine validă")
+
+    job_id = uuid.uuid4().hex[:12]
+    out_dir = JOBS / job_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Save a PNG copy of the upload (flattened RGB) for both tracing and preview.
+    original_png = out_dir / "original.png"
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        img.convert("RGBA").save(original_png)
+    else:
+        img.convert("RGB").save(original_png)
+
+    try:
+        stats = vectorize(original_png, out_dir, mode=mode, preset=preset if mode == "color" else "logo")
+    except VectorizeError as exc:
+        raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
+
+    meta = {
+        "id": job_id,
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "name": file.filename or "",
+        "mode": mode,
+        "preset": preset if mode == "color" else None,
+        "stats": stats,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    return {"id": job_id, "urls": _job_urls(job_id), "stats": stats, "mode": mode, "preset": meta["preset"]}
+
+
+@app.get("/api/jobs/{job_id}")
+def api_job(job_id: str):
+    meta_path = JOBS / job_id / "meta.json"
+    if not meta_path.exists():
+        raise HTTPException(404, "job inexistent")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["urls"] = _job_urls(job_id)
+    return meta
+
+
+@app.get("/files/{job_id}/{name}")
+def files(job_id: str, name: str):
+    if name != Path(name).name or job_id != Path(job_id).name:
+        raise HTTPException(400, "nume invalid")
+    path = JOBS / job_id / name
+    if not path.is_file():
+        raise HTTPException(404, "fișier inexistent")
+    media = {
+        ".svg": "image/svg+xml",
+        ".pdf": "application/pdf",
+        ".eps": "application/postscript",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media, filename=name)
+
+
+app.mount("/", StaticFiles(directory=str(FRONTEND), html=True), name="static")

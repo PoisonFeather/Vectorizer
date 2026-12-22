@@ -1,0 +1,189 @@
+"""Raster -> vector pipeline.
+
+Two tracing engines:
+  * color -> vtracer (full-colour, layered areas)
+  * bw    -> potrace (single-colour shapes, good for cutting/engraving)
+
+The SVG is then exported to PDF (cairosvg) and EPS (ghostscript).
+Everything runs as plain subprocess/library calls so the same code can be
+used from the API, a CLI or a batch folder.
+"""
+from __future__ import annotations
+
+import subprocess
+import time
+from pathlib import Path
+
+import cairosvg
+import vtracer
+from PIL import Image
+
+# preset -> (color_precision, layer_difference, filter_speckle) for vtracer
+PRESETS: dict[str, tuple[int, int, int]] = {
+    "logo": (6, 16, 4),
+    "illustration": (5, 24, 8),
+    "detailed": (7, 8, 2),
+    "photo": (8, 48, 16),
+}
+
+try:  # Pillow >= 9.1
+    LANCZOS = Image.Resampling.LANCZOS
+except AttributeError:  # pragma: no cover
+    LANCZOS = Image.LANCZOS
+
+MODES = ("color", "bw")
+
+
+class VectorizeError(RuntimeError):
+    pass
+
+
+def _flatten(img: Image.Image) -> Image.Image:
+    """Alpha -> white background, everything else -> RGB."""
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        img = img.convert("RGBA")
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        bg.paste(img, mask=img.split()[-1])
+        return bg
+    return img.convert("RGB")
+
+
+def prepare(img: Image.Image, upscale: bool = True) -> Image.Image:
+    """Flatten transparency and (optionally) upscale small images.
+
+    AI images are often 1024 px; tracing works better with a bit more room,
+    and a 2x Lanczos upscale is cheap and gives smoother splines.
+    """
+    img = _flatten(img)
+    if upscale and max(img.size) < 900:
+        factor = 2.0 if max(img.size) < 600 else 1.5
+        w, h = img.size
+        img = img.resize((int(w * factor), int(h * factor)), LANCZOS)
+    return img
+
+
+def otsu_threshold(gray: Image.Image) -> int:
+    """Otsu threshold for a greyscale image."""
+    hist = gray.histogram()
+    total = sum(hist)
+    if total == 0:
+        return 128
+    sum_all = sum(i * h for i, h in enumerate(hist))
+    sum_b = 0.0
+    w_b = 0
+    best = 0.0
+    threshold = 128
+    for i in range(256):
+        w_b += hist[i]
+        if w_b == 0:
+            continue
+        w_f = total - w_b
+        if w_f == 0:
+            break
+        sum_b += i * hist[i]
+        m_b = sum_b / w_b
+        m_f = (sum_all - sum_b) / w_f
+        var = w_b * w_f * (m_b - m_f) ** 2
+        if var > best:
+            best = var
+            threshold = i
+    return threshold
+
+
+def _trace_color(src: Path, dst: Path, preset: str) -> None:
+    cp, ld, speckle = PRESETS.get(preset, PRESETS["logo"])
+    vtracer.convert_image_to_svg_py(
+        str(src),
+        str(dst),
+        colormode="color",
+        hierarchical="stacked",
+        mode="spline",
+        filter_speckle=speckle,
+        color_precision=cp,
+        layer_difference=ld,
+        corner_threshold=60,
+        length_threshold=4.0,
+        max_iterations=10,
+        splice_threshold=45,
+        path_precision=3,
+    )
+    if not dst.exists() or dst.stat().st_size == 0:
+        raise VectorizeError("vtracer nu a produs SVG")
+
+
+def _trace_bw(src: Path, dst: Path, out_dir: Path) -> None:
+    gray = Image.open(src).convert("L")
+    thr = otsu_threshold(gray)
+    mask = gray.point(lambda p: 255 if p < thr else 0, mode="1")
+    pbm = out_dir / "mask.pbm"
+    mask.save(pbm)
+    proc = subprocess.run(
+        ["potrace", "-s", "-t", "2", "-a", "1.0", "-O", "0.2", "-o", str(dst), str(pbm)],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0 or not dst.exists() or dst.stat().st_size == 0:
+        raise VectorizeError(f"potrace a eșuat: {proc.stderr.strip()[:300]}")
+
+
+def export_pdf(svg: Path, pdf: Path) -> None:
+    cairosvg.svg2pdf(url=str(svg), write_to=str(pdf))
+    if not pdf.exists() or pdf.stat().st_size == 0:
+        raise VectorizeError("exportul PDF a eșuat")
+
+
+def export_eps(pdf: Path, eps: Path) -> None:
+    proc = subprocess.run(
+        [
+            "gs",
+            "-q",
+            "-dNOPAUSE",
+            "-dBATCH",
+            "-dSAFER",
+            "-sDEVICE=eps2write",
+            f"-sOutputFile={eps}",
+            str(pdf),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0 or not eps.exists() or eps.stat().st_size == 0:
+        raise VectorizeError(f"exportul EPS a eșuat: {proc.stderr.strip()[:300]}")
+
+
+def count_paths(svg: Path) -> int:
+    text = svg.read_text(encoding="utf-8", errors="ignore")
+    return text.count("<path")
+
+
+def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo") -> dict:
+    """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats."""
+    if mode not in MODES:
+        raise VectorizeError(f"mod necunoscut: {mode}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+
+    img = prepare(Image.open(src))
+    prepared = out_dir / "prepared.png"
+    img.save(prepared)
+
+    svg = out_dir / "out.svg"
+    if mode == "bw":
+        _trace_bw(prepared, svg, out_dir)
+    else:
+        _trace_color(prepared, svg, preset)
+
+    pdf = out_dir / "out.pdf"
+    eps = out_dir / "out.eps"
+    export_pdf(svg, pdf)
+    export_eps(pdf, eps)
+
+    return {
+        "width": img.size[0],
+        "height": img.size[1],
+        "paths": count_paths(svg),
+        "svg_bytes": svg.stat().st_size,
+        "pdf_bytes": pdf.stat().st_size,
+        "eps_bytes": eps.stat().st_size,
+        "seconds": round(time.time() - t0, 2),
+    }

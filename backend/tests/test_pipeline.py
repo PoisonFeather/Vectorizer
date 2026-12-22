@@ -1,0 +1,58 @@
+"""Smoke tests for the vector pipeline (need potrace + ghostscript + vtracer)."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # backend/
+
+from app.pipeline import otsu_threshold, prepare, vectorize  # noqa: E402
+
+
+def make_image(path: Path, size=(600, 400)) -> Path:
+    img = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(img)
+    d.ellipse((40, 40, 300, 300), fill=(200, 30, 40))
+    d.rectangle((280, 120, 560, 300), fill=(20, 90, 200))
+    d.text((380, 340), "ACME", fill=(0, 0, 0))
+    d.line((20, 320, 580, 320), fill=(0, 0, 0), width=4)
+    img.save(path)
+    return path
+
+
+def test_prepare_upscales_small_images(tmp_path):
+    src = make_image(tmp_path / "small.png", size=(300, 200))
+    img = prepare(Image.open(src))
+    assert max(img.size) >= 400
+
+
+def test_otsu_threshold_range(tmp_path):
+    src = make_image(tmp_path / "img.png")
+    gray = Image.open(src).convert("L")
+    thr = otsu_threshold(gray)
+    assert 0 < thr < 255
+
+
+def test_vectorize_color(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "color"
+    stats = vectorize(src, out, mode="color", preset="logo")
+    for name in ("out.svg", "out.pdf", "out.eps"):
+        p = out / name
+        assert p.exists() and p.stat().st_size > 0, name
+    svg = (out / "out.svg").read_text(encoding="utf-8", errors="ignore")
+    assert "<path" in svg
+    assert stats["paths"] > 0
+    assert stats["svg_bytes"] > 0
+
+
+def test_vectorize_bw(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "bw"
+    stats = vectorize(src, out, mode="bw")
+    for name in ("out.svg", "out.pdf", "out.eps"):
+        p = out / name
+        assert p.exists() and p.stat().st_size > 0, name
+    assert stats["paths"] > 0

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vectorizer — imagine → vector</title>
+<style>
+  :root{
+    --bg:#F7F1E7; --paper:#FFFDF8; --ink:#2A2118; --muted:#7C6A57;
+    --line:#E4D8C6; --accent:#8A4F1E; --accent2:#B4651F; --ok:#2F6B3A; --err:#A02B2B;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+  header{padding:28px 24px 10px;max-width:1080px;margin:0 auto}
+  .brand{font-family:Georgia,"Iowan Old Style",serif;font-size:34px;letter-spacing:.01em}
+  .sub{color:var(--muted);font-size:15px;margin-top:2px}
+  main{max-width:1080px;margin:0 auto;padding:12px 24px 60px}
+  .drop{border:2px dashed #CDB99F;border-radius:20px;background:var(--paper);
+    padding:42px 20px;text-align:center;cursor:pointer;transition:.15s}
+  .drop.over{border-color:var(--accent2);background:#FFF7E8}
+  .drop.has{border-style:solid;border-color:#D9C5A6}
+  .drop .big{font-size:22px;font-weight:600}
+  .drop .small{color:var(--muted);margin-top:8px;font-size:14px}
+  .opts{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-top:18px}
+  .opts label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+  .opts select{font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);
+    background:var(--paper);color:var(--ink);min-width:200px}
+  button{font-size:17px;padding:12px 22px;border-radius:12px;border:0;background:var(--accent);
+    color:#FFF8EC;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  button:hover{background:var(--accent2)}
+  #err{color:var(--err);margin-top:12px;font-size:15px}
+  #result{margin-top:26px}
+  .stats{font-size:14px;color:var(--muted);margin-bottom:10px}
+  .compare{position:relative;border-radius:18px;overflow:hidden;background:#fff;
+    box-shadow:0 10px 30px rgba(60,40,10,.12);border:1px solid var(--line)}
+  .compare img{display:block;width:100%;height:auto}
+  #vecwrap{position:absolute;inset:0}
+  #vecwrap img{width:100%;height:100%;object-fit:contain}
+  .slidewrap{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px;color:var(--muted)}
+  input[type=range]{flex:1;accent-color:var(--accent)}
+  .dl{display:flex;gap:12px;margin-top:18px;flex-wrap:wrap}
+  .dl a{display:inline-block;padding:11px 18px;border-radius:12px;border:1px solid var(--line);
+    background:var(--paper);color:var(--ink);text-decoration:none;font-weight:600}
+  .dl a:hover{border-color:var(--accent2);color:var(--accent)}
+  .hint{margin-top:26px;font-size:13px;color:var(--muted);line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Vectorizer</div>
+  <div class="sub">imagine → vector · SVG / PDF / EPS pentru producție</div>
+</header>
+<main>
+  <div id="drop" class="drop">
+    <input id="file" type="file" accept="image/*" hidden>
+    <div class="big">Aruncă imaginea aici</div>
+    <div class="small">sau click ca să alegi din calculator · merge și Ctrl+V din clipboard</div>
+  </div>
+
+  <div class="opts">
+    <label>Tip vector
+      <select id="mode">
+        <option value="color">Culoare (full-colour)</option>
+        <option value="bw">Alb-negru (o singură culoare)</option>
+      </select>
+    </label>
+    <label>Detaliu
+      <select id="preset">
+        <option value="logo">Logo / grafică plată</option>
+        <option value="illustration">Ilustrație</option>
+        <option value="detailed">Detaliat</option>
+        <option value="photo">Foto / multe culori</option>
+      </select>
+    </label>
+    <button id="go">Vectorizează</button>
+  </div>
+  <div id="err"></div>
+
+  <section id="result" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="compare">
+      <img id="orig" alt="original">
+      <div id="vecwrap"><img id="vec" alt="vector"></div>
+    </div>
+    <div class="slidewrap">
+      <span>original</span>
+      <input id="slider" type="range" min="0" max="100" value="50">
+      <span>vector</span>
+    </div>
+    <div class="dl">
+      <a id="dlsvg" download>↓ SVG</a>
+      <a id="dlpdf" download>↓ PDF</a>
+      <a id="dleps" download>↓ EPS</a>
+    </div>
+  </section>
+
+  <div class="hint">
+    Textul iese ca forme vectoriale (fidel vizual). Exporturile sunt full-colour (color) sau monocolor (alb-negru),
+    pentru print, tăiere sau gravare. Imaginea nu părăsește serverul homelab.
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('#preset');
+const go = $('#go'), err = $('#err');
+let currentFile = null;
+
+function setFile(f){
+  if(!f || !f.type.startsWith('image/')) return;
+  currentFile = f;
+  drop.classList.add('has');
+  drop.querySelector('.big').textContent = f.name;
+  drop.querySelector('.small').textContent = (f.size/1024).toFixed(0) + ' KB — apasă „Vectorizează”';
+  err.textContent = '';
+}
+
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+window.addEventListener('paste', e => {
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  for (const it of items) if (it.type.startsWith('image/')) { setFile(it.getAsFile()); e.preventDefault(); break; }
+});
+
+function kb(n){ return n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : Math.round(n/1024)+' KB'; }
+
+function showResult(j){
+  const u = j.urls, s = j.stats;
+  $('#result').hidden = false;
+  $('#orig').src = u.original + '?t=' + Date.now();
+  $('#vec').src = u.svg + '?t=' + Date.now();
+  $('#stats').textContent =
+    s.width + '×' + s.height + ' px · ' + s.seconds + ' s · ' + s.paths + ' căi · SVG ' +
+    kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes);
+  $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
+  setClip();
+  $('#result').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function setClip(){
+  const v = +$('#slider').value;
+  $('#vecwrap').style.clipPath = 'inset(0 0 0 ' + v + '%)';
+}
+$('#slider').addEventListener('input', setClip);
+
+go.addEventListener('click', async () => {
+  if(!currentFile) { err.textContent = 'Alege întâi o imagine.'; return; }
+  err.textContent = '';
+  go.disabled = true; go.textContent = 'Se vectorizează…';
+  const fd = new FormData();
+  fd.append('file', currentFile);
+  fd.append('mode', mode.value);
+  fd.append('preset', preset.value);
+  try{
+    const r = await fetch('/api/vectorize', { method:'POST', body: fd });
+    let j = null; try{ j = await r.json(); }catch(e){}
+    if(!r.ok || !j || j.detail) throw new Error((j && j.detail) || ('HTTP ' + r.status));
+    showResult(j);
+  }catch(e){
+    err.textContent = 'Eroare: ' + e.message;
+  }
+  go.disabled = false; go.textContent = 'Vectorizează';
+});
+</script>
+</body>
+</html>

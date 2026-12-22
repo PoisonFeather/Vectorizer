@@ -1,0 +1,9 @@
+services:
+  vectorizer:
+    build: .
+    container_name: vectorizer
+    restart: unless-stopped
+    ports:
+      - "8910:8910"
+    volumes:
+      - ${VECTORIZER_HOST_DATA:-./data}:/app/data
