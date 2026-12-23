@@ -85,7 +85,7 @@ def _kmeans_colors(samples: np.ndarray, k: int, iters: int = 20, seed: int = 0):
         for j in range(k):
             mask = lab == j
             if mask.any():
-                cent[j] = samples[mask].mean(0)
+                cent[j] = samples[mask].mean(0, dtype=np.float64)
     return cent, lab
 
 
@@ -95,7 +95,7 @@ def _mode_color(flat: np.ndarray) -> np.ndarray:
             + flat[:, 2].astype(np.int64))
     vals, cnt = np.unique(code, return_counts=True)
     mode = int(vals[cnt.argmax()])
-    return flat[code == mode].mean(0)
+    return flat[code == mode].mean(0, dtype=np.float64)
 
 
 def _clamp_rgb(c) -> tuple[int, int, int]:
