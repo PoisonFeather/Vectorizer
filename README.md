@@ -15,6 +15,8 @@ iar fluxul de producție lucrează cu vectori.
 - **Export** — SVG → PDF (cairosvg) → EPS (Ghostscript).
 - **Interfață web** — drag & drop (sau Ctrl+V), preview cu slider original ↔ vector,
   descărcare SVG / PDF / EPS.
+- **Opțiuni** — paletă automată (elimină haloul), simplificare 0–5, upscale 2×,
+  eliminare fundal (fundalul devine transparent), curățare zgomot, istoric conversii.
 - **API** — `POST /api/vectorize` (multipart: `file`, `mode=color|bw`, `preset=...`).
 - **Scriptabil** — tot pipeline-ul e `backend/app/pipeline.py` (funcția `vectorize`), fără stare.
 
@@ -87,8 +89,9 @@ Sau în containerul de build: `docker run --rm vectorizer:dev python -m pytest -
 
 ## Idei / următorii pași
 
-- detectarea textului (OCR) + buton „fă text editabil” (înlocuit blocul cu `<text>` + font ales de operator);
-- alegeri fine: număr culori, simplificare, eliminare fundal;
-- coadă de joburi + istoric;
+- **text**: OCR + rescriere în font real — implementat experimental (`ocr` în API), ascuns în UI
+  până când înlocuirea e sigură pe fonturi decorative;
+- **coadă de joburi** (procesare asincronă) — acum e sincron;
 - integrare DeepSeek (vision) pentru sugestii de preset / verdict de calitate;
-- cleanup avansat cu Inkscape CLI (simplificare noduri, contururi închise).
+- cleanup avansat cu Inkscape CLI (simplificare noduri, contururi închise);
+- background removal mai deștept (doar fundalul conectat la margini, nu și albul din desen).

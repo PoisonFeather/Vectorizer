@@ -165,6 +165,35 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
     return Image.fromarray(res)
 
 
+def dominant_color(img: Image.Image) -> tuple[int, int, int]:
+    """Most common colour (5-bit histogram bin centre) — the background."""
+    flat = np.asarray(img.convert("RGB")).reshape(-1, 3)
+    q = (flat // 8).astype(np.int32)
+    key = q[:, 0] * 1024 + q[:, 1] * 32 + q[:, 2]
+    vals, cnt = np.unique(key, return_counts=True)
+    top = int(vals[cnt.argmax()])
+    return tuple(int(v) for v in flat[key == top].mean(0).round())
+
+
+def strip_background(svg: Path, bg: tuple[int, int, int], tol: float = 45.0) -> int:
+    """Drop the <path>s filled with the background colour (transparent bg)."""
+    raw = svg.read_text(encoding="utf-8", errors="ignore")
+    pat = re.compile(r'<path\b[^>]*?fill="(#[0-9a-fA-F]{6})"[^>]*?/>')
+    removed = 0
+
+    def repl(m: "re.Match[str]") -> str:
+        nonlocal removed
+        h = m.group(1)
+        r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+        if ((r - bg[0]) ** 2 + (g - bg[1]) ** 2 + (b - bg[2]) ** 2) ** 0.5 <= tol:
+            removed += 1
+            return ""
+        return m.group(0)
+
+    svg.write_text(pat.sub(repl, raw), encoding="utf-8")
+    return removed
+
+
 def otsu_threshold(gray: Image.Image) -> int:
     """Otsu threshold for a greyscale image."""
     hist = gray.histogram()
@@ -289,7 +318,8 @@ def count_paths(svg: Path) -> int:
 
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
-              ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0) -> dict:
+              ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0,
+              remove_bg: bool = False) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -335,6 +365,10 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         from . import ocr as ocr_mod
         ocr_mod.inject_text(svg, text_svg)
 
+    bg_removed = 0
+    if remove_bg and mode == "color":
+        bg_removed = strip_background(svg, dominant_color(img))
+
     pdf = out_dir / "out.pdf"
     eps = out_dir / "out.eps"
     export_pdf(svg, pdf)
@@ -350,4 +384,5 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         "seconds": round(time.time() - t0, 2),
         "ocr_lines": ocr_lines,
         "palette_colors": palette_colors,
+        "bg_removed": bg_removed,
     }

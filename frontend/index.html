@@ -45,6 +45,15 @@
     background:var(--paper);color:var(--ink);text-decoration:none;font-weight:600}
   .dl a:hover{border-color:var(--accent2);color:var(--accent)}
   .hint{margin-top:26px;font-size:13px;color:var(--muted);line-height:1.5}
+  .histwrap{margin-top:40px}
+  .histhead{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px}
+  .hist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+  .hist .item{border:1px solid var(--line);border-radius:14px;padding:8px;background:var(--paper)}
+  .hist img{width:100%;height:110px;object-fit:contain;display:block;border-radius:10px;background:#fff}
+  .hist .nm{font-size:12px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hist .meta{font-size:11px;color:var(--muted)}
+  .hist .links{display:flex;gap:8px;margin-top:4px;font-size:12px}
+  .hist .links a{color:var(--accent);text-decoration:none;font-weight:600}
 </style>
 </head>
 <body>
@@ -96,6 +105,9 @@
       <input id="upscale" type="checkbox" style="width:18px;height:18px" checked> Upscale 2× (text mic)
     </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
+      <input id="removebg" type="checkbox" style="width:18px;height:18px"> Elimină fundalul
+    </label>
+    <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="clean" type="checkbox" style="width:18px;height:18px"> Curățare (reduce zgomot)
     </label>
     <!-- OCR paused until the text-replacement path is production-safe
@@ -138,6 +150,11 @@
     </div>
   </section>
 
+  <section class="histwrap" id="histwrap" hidden>
+    <div class="histhead">Ultimele conversii</div>
+    <div id="hist" class="hist"></div>
+  </section>
+
   <div class="hint">
     Textul iese ca forme vectoriale (fidel vizual). Exporturile sunt full-colour (culoare) sau monocolor (alb-negru),
     pentru print, tăiere sau gravare. Imaginile sunt procesate local și nu părăsesc serverul.
@@ -151,6 +168,7 @@ const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('
 const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
 const upscaleBox = $('#upscale');
 const cleanBox = $('#clean');
+const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
 const paletteSel = $('#palette');
 const go = $('#go'), err = $('#err');
@@ -190,10 +208,38 @@ function showResult(j){
     (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '') +
     (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '') +
     (j.ocr ? ' · OCR ' + (s.ocr_lines || 0) + ' linii' : '') +
-    (j.palette ? ' · paletă ' + (s.palette_colors || 0) + ' culori' : '');
+    (j.palette ? ' · paletă ' + (s.palette_colors || 0) + ' culori' : '') +
+    (j.remove_bg ? ' · fundal eliminat' : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
   setClip();
+  loadHistory();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function addHistItem(it){
+  const wrap = document.createElement('div'); wrap.className = 'item';
+  const img = document.createElement('img'); img.loading = 'lazy'; img.src = it.urls.original;
+  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = (it.name || it.id).slice(0, 40);
+  const meta = document.createElement('div'); meta.className = 'meta';
+  meta.textContent = (it.preset || it.mode || '') + ' · ' + ((it.stats && it.stats.seconds) || '?') + ' s';
+  const links = document.createElement('div'); links.className = 'links';
+  [['svg','SVG'],['pdf','PDF'],['eps','EPS']].forEach(([k,lbl]) => {
+    const a = document.createElement('a'); a.href = it.urls[k]; a.textContent = lbl; a.target = '_blank';
+    links.appendChild(a);
+  });
+  wrap.appendChild(img); wrap.appendChild(nm); wrap.appendChild(meta); wrap.appendChild(links);
+  return wrap;
+}
+
+async function loadHistory(){
+  try{
+    const r = await fetch('/api/jobs?limit=18'); if(!r.ok) return;
+    const items = await r.json();
+    if(!items.length) return;
+    const box = $('#hist'); box.innerHTML = '';
+    items.forEach(it => box.appendChild(addHistItem(it)));
+    $('#histwrap').hidden = false;
+  }catch(e){}
 }
 
 function setClip(){
@@ -214,6 +260,7 @@ go.addEventListener('click', async () => {
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleBox.checked ? '1' : '0');
   fd.append('clean', cleanBox.checked ? '1' : '0');
+  fd.append('remove_bg', removeBgBox.checked ? '1' : '0');
   fd.append('ocr', (ocrBox && ocrBox.checked) ? '1' : '0');
   fd.append('ocr_font', ocrFont ? ocrFont.value : 'DejaVu Sans');
   fd.append('palette', paletteSel ? paletteSel.value : '0');
@@ -227,6 +274,8 @@ go.addEventListener('click', async () => {
   }
   go.disabled = false; go.textContent = 'Vectorizează';
 });
+
+loadHistory();
 </script>
 </body>
 </html>

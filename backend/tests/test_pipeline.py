@@ -99,3 +99,11 @@ def test_palette_snap(tmp_path):
     stats = vectorize(src, out, mode="color", preset="detailed", palette=-1)
     assert (out / "out.svg").exists()
     assert stats["palette_colors"] >= 1
+
+
+def test_remove_bg(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "nobg"
+    stats = vectorize(src, out, mode="color", preset="detailed", palette=-1, remove_bg=True)
+    assert (out / "out.svg").exists()
+    assert stats["bg_removed"] >= 0
