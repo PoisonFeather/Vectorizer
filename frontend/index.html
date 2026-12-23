@@ -87,6 +87,22 @@
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="clean" type="checkbox" style="width:18px;height:18px"> Curățare (reduce zgomot)
     </label>
+    <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
+      <input id="ocr" type="checkbox" style="width:18px;height:18px"> OCR (text editabil)
+    </label>
+    <label>Font text
+      <select id="ocrfont">
+        <option value="DejaVu Sans">DejaVu Sans</option>
+        <option value="DejaVu Serif">DejaVu Serif</option>
+        <option value="Nimbus Sans">Nimbus Sans</option>
+        <option value="Nimbus Roman">Nimbus Roman</option>
+        <option value="URW Gothic">URW Gothic</option>
+        <option value="C059">C059</option>
+        <option value="P052">P052</option>
+        <option value="URW Bookman">URW Bookman</option>
+        <option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
+      </select>
+    </label>
     <button id="go">Vectorizează</button>
   </div>
   <div id="err"></div>
@@ -121,6 +137,7 @@ const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('
 const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
 const upscaleBox = $('#upscale');
 const cleanBox = $('#clean');
+const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
 const go = $('#go'), err = $('#err');
 let currentFile = null;
 
@@ -156,7 +173,8 @@ function showResult(j){
     s.width + '×' + s.height + ' px · ' + s.seconds + ' s · ' + s.paths + ' căi · SVG ' +
     kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes) +
     (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '') +
-    (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '');
+    (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '') +
+    (j.ocr ? ' · OCR ' + (s.ocr_lines || 0) + ' linii' : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
   setClip();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
@@ -180,6 +198,8 @@ go.addEventListener('click', async () => {
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleBox.checked ? '1' : '0');
   fd.append('clean', cleanBox.checked ? '1' : '0');
+  fd.append('ocr', ocrBox.checked ? '1' : '0');
+  fd.append('ocr_font', ocrFont.value);
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}

@@ -83,3 +83,11 @@ def test_clean_bw(tmp_path):
     out2 = tmp_path / "cleancolor"
     stats2 = vectorize(src, out2, mode="color", preset="detailed", clean=True)
     assert (out2 / "out.svg").exists() and stats2["paths"] > 0
+
+
+def test_ocr_path(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "ocr"
+    stats = vectorize(src, out, mode="bw", ocr=True)
+    assert (out / "out.svg").exists()
+    assert stats["ocr_lines"] >= 0

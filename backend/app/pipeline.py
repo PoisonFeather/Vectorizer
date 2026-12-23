@@ -197,8 +197,14 @@ def count_paths(svg: Path) -> int:
 
 
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
-              simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False) -> dict:
-    """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats."""
+              simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
+              ocr: bool = False, ocr_font: str = "DejaVu Sans") -> dict:
+    """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
+
+    With ``ocr=True`` the text lines are detected (tesseract), wiped from the
+    raster and re-emitted as real <text> elements (editable, font-perfect) on
+    top of the traced artwork.
+    """
     if mode not in MODES:
         raise VectorizeError(f"mod necunoscut: {mode}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -208,6 +214,17 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if clean:
         # denoise before tracing: JPEG speckles become vector specks otherwise
         img = img.filter(ImageFilter.MedianFilter(3))
+
+    text_svg = ""
+    ocr_lines = 0
+    if ocr:
+        from . import ocr as ocr_mod  # local import: tesseract is optional at import time
+        lines = ocr_mod.tesseract_lines(img, out_dir)
+        ocr_lines = len(lines)
+        if lines:
+            text_svg = ocr_mod.build_text_svg(lines, img, font_family=ocr_font)
+            img = ocr_mod.erase_text(img, lines)
+
     prepared = out_dir / "prepared.png"
     img.save(prepared)
 
@@ -216,6 +233,10 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         _trace_bw(prepared, svg, out_dir, clean=clean)
     else:
         _trace_color(prepared, svg, preset, simplify=simplify, max_colors=max_colors)
+
+    if text_svg:
+        from . import ocr as ocr_mod
+        ocr_mod.inject_text(svg, text_svg)
 
     pdf = out_dir / "out.pdf"
     eps = out_dir / "out.eps"
@@ -230,4 +251,5 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         "pdf_bytes": pdf.stat().st_size,
         "eps_bytes": eps.stat().st_size,
         "seconds": round(time.time() - t0, 2),
+        "ocr_lines": ocr_lines,
     }
