@@ -65,3 +65,11 @@ def test_simplify_and_max_colors(tmp_path):
     assert (out / "out.svg").exists()
     assert stats["paths"] > 0
     assert stats["svg_bytes"] > 0
+
+
+def test_upscale_doubles_dimensions(tmp_path):
+    src = make_image(tmp_path / "in.png", size=(900, 600))
+    out = tmp_path / "up"
+    stats = vectorize(src, out, mode="color", preset="detailed", simplify=1, scale=2.0)
+    assert (stats["width"], stats["height"]) == (1800, 1200)
+    assert (out / "out.svg").exists()

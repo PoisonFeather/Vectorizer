@@ -49,11 +49,13 @@ def _flatten(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
-def prepare(img: Image.Image, upscale: bool = True) -> Image.Image:
-    """Flatten transparency, cap at 8 MP and (optionally) upscale small images.
+def prepare(img: Image.Image, upscale: bool = True, scale: float = 1.0) -> Image.Image:
+    """Flatten transparency, cap at 8 MP and (optionally) upscale.
 
     AI images are often 1024 px; tracing works better with a bit more room,
     and a 2x Lanczos upscale is cheap and gives smoother splines.
+    ```scale``` is the explicit "upscale 2x" option — needed for small text
+    (forms, documents) where thin strokes disappear at 1x.
     """
     img = _flatten(img)
     w, h = img.size
@@ -64,6 +66,11 @@ def prepare(img: Image.Image, upscale: bool = True) -> Image.Image:
     if upscale and max(img.size) < 900:
         factor = 2.0 if max(img.size) < 600 else 1.5
         img = img.resize((int(w * factor), int(h * factor)), LANCZOS)
+        w, h = img.size
+    if scale and scale > 1.0:
+        nw, nh = int(w * scale), int(h * scale)
+        if nw * nh <= 8_000_000:
+            img = img.resize((nw, nh), LANCZOS)
     return img
 
 
@@ -183,14 +190,14 @@ def count_paths(svg: Path) -> int:
 
 
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
-              simplify=None, max_colors=None) -> dict:
+              simplify=None, max_colors=None, scale: float = 1.0) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats."""
     if mode not in MODES:
         raise VectorizeError(f"mod necunoscut: {mode}")
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
 
-    img = prepare(Image.open(src))
+    img = prepare(Image.open(src), scale=scale)
     prepared = out_dir / "prepared.png"
     img.save(prepared)
 
