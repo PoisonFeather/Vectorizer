@@ -89,6 +89,15 @@ def _kmeans_colors(samples: np.ndarray, k: int, iters: int = 20, seed: int = 0):
     return cent, lab
 
 
+def _mode_color(flat: np.ndarray) -> np.ndarray:
+    """Exact most frequent colour (average of its pixels) = the background."""
+    code = (flat[:, 0].astype(np.int64) * 65536 + flat[:, 1].astype(np.int64) * 256
+            + flat[:, 2].astype(np.int64))
+    vals, cnt = np.unique(code, return_counts=True)
+    mode = int(vals[cnt.argmax()])
+    return flat[code == mode].mean(0)
+
+
 def palette_snap(img: Image.Image, max_colors: int = 0,
                  merge_dist: float = 35.0, min_cover: float = 0.02,
                  erode_min: float = 0.12) -> Image.Image:
@@ -104,12 +113,8 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
     h, w, _ = arr.shape
     flat = arr.reshape(-1, 3)
 
-    # background = most common 5-bit colour bin
-    q = (flat // 8).astype(np.int32)
-    key = q[:, 0] * 1024 + q[:, 1] * 32 + q[:, 2]
-    vals, cnt = np.unique(key, return_counts=True)
-    top = int(vals[cnt.argmax()])
-    bg = flat[key == top].mean(0)
+    # background = exact most frequent colour (average of its pixels)
+    bg = _mode_color(flat)
 
     d_bg = np.linalg.norm(flat - bg, axis=1)
     content_mask = d_bg > 60.0
@@ -166,13 +171,9 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
 
 
 def dominant_color(img: Image.Image) -> tuple[int, int, int]:
-    """Most common colour (5-bit histogram bin centre) — the background."""
+    """Exact most frequent colour — the background."""
     flat = np.asarray(img.convert("RGB")).reshape(-1, 3)
-    q = (flat // 8).astype(np.int32)
-    key = q[:, 0] * 1024 + q[:, 1] * 32 + q[:, 2]
-    vals, cnt = np.unique(key, return_counts=True)
-    top = int(vals[cnt.argmax()])
-    return tuple(int(v) for v in flat[key == top].mean(0).round())
+    return tuple(int(v) for v in _mode_color(flat).round())
 
 
 def strip_background(svg: Path, bg: tuple[int, int, int], tol: float = 45.0) -> int:

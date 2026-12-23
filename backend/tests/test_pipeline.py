@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # backend/
 
-from app.pipeline import otsu_threshold, prepare, vectorize  # noqa: E402
+from app.pipeline import otsu_threshold, palette_snap, prepare, vectorize  # noqa: E402
 
 
 def make_image(path: Path, size=(600, 400)) -> Path:
@@ -107,3 +107,16 @@ def test_remove_bg(tmp_path):
     stats = vectorize(src, out, mode="color", preset="detailed", palette=-1, remove_bg=True)
     assert (out / "out.svg").exists()
     assert stats["bg_removed"] >= 0
+
+
+def test_palette_keeps_background_colour():
+    import numpy as np
+
+    bg = (245, 231, 218)
+    img = Image.new("RGB", (120, 90), bg)
+    d = ImageDraw.Draw(img)
+    d.ellipse((30, 20, 90, 70), fill=(104, 17, 17))
+    q = palette_snap(img)
+    cols, cnt = np.unique(np.asarray(q).reshape(-1, 3), axis=0, return_counts=True)
+    most = tuple(int(v) for v in cols[cnt.argmax()])
+    assert max(abs(a - b) for a, b in zip(most, bg)) <= 2
