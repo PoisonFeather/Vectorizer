@@ -353,7 +353,7 @@ def count_paths(svg: Path) -> int:
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
               ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0,
-              remove_bg: bool = False) -> dict:
+              remove_bg: bool = False, palette_k: int = 16) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -375,7 +375,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if palette and mode == "color":
         # detect the flat palette; vtracer snaps to it itself (Config.palette)
         cap = palette if palette > 0 else (max_colors if max_colors else 0)
-        palette_list = detect_palette(img, max_colors=cap)
+        palette_list = detect_palette(img, max_colors=cap, k=palette_k)
         palette_colors = len(palette_list)
 
     sentinel = None

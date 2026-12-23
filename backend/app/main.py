@@ -61,6 +61,7 @@ async def api_vectorize(
     ocr_font: str = Form("DejaVu Sans"),
     palette: int = Form(0),
     remove_bg: int = Form(0),
+    palette_k: int = Form(16),
 ):
     if mode not in MODES:
         raise HTTPException(400, f"mod necunoscut: {mode}")
@@ -80,6 +81,8 @@ async def api_vectorize(
         raise HTTPException(400, "palette trebuie 0 (off), -1 (auto) sau 2..32")
     if remove_bg not in (0, 1):
         raise HTTPException(400, "remove_bg trebuie 0 sau 1")
+    if not (2 <= palette_k <= 64):
+        raise HTTPException(400, "palette_k trebuie între 2 și 64")
 
     raw = await file.read()
     if not raw:
@@ -116,6 +119,7 @@ async def api_vectorize(
             ocr_font=ocr_font,
             palette=palette,
             remove_bg=bool(remove_bg),
+            palette_k=palette_k,
         )
     except VectorizeError as exc:
         raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
@@ -134,6 +138,7 @@ async def api_vectorize(
         "ocr_font": ocr_font if ocr else None,
         "palette": palette if palette else None,
         "remove_bg": bool(remove_bg),
+        "palette_k": palette_k if palette else None,
         "stats": stats,
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -141,7 +146,7 @@ async def api_vectorize(
     return {"id": job_id, "urls": _job_urls(job_id), "stats": stats, "mode": mode,
             "preset": meta["preset"], "simplify": meta["simplify"], "max_colors": meta["max_colors"],
             "upscale": meta["upscale"], "clean": meta["clean"], "ocr": meta["ocr"],
-            "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"]}
+            "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"]}
 
 
 @app.get("/api/jobs")

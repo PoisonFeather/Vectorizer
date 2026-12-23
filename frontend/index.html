@@ -101,6 +101,14 @@
         <option value="8">8 culori</option>
       </select>
     </label>
+    <label id="pkLabel">Detaliu culori
+      <select id="palettek">
+        <option value="8">Puține (8)</option>
+        <option value="16" selected>Normal (16)</option>
+        <option value="24">Multe (24)</option>
+        <option value="32">Foarte multe (32)</option>
+      </select>
+    </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="upscale" type="checkbox" style="width:18px;height:18px" checked> Upscale 2× (text mic)
     </label>
@@ -171,6 +179,7 @@ const cleanBox = $('#clean');
 const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
 const paletteSel = $('#palette');
+const paletteK = $('#palettek');
 
 // when a palette is active the preset's colour settings don't apply any more
 // (vtracer gets the fixed palette) — only filter_speckle from 'detailed'
@@ -178,6 +187,8 @@ function syncPresetUi(){
   const active = paletteSel && paletteSel.value !== '0';
   const label = preset.closest('label');
   if(label) label.style.display = active ? 'none' : '';
+  const pkLabel = document.getElementById('pkLabel');
+  if(pkLabel) pkLabel.style.display = active ? '' : 'none';
 }
 if(paletteSel) paletteSel.addEventListener('change', syncPresetUi);
 const go = $('#go'), err = $('#err');
@@ -273,6 +284,7 @@ go.addEventListener('click', async () => {
   fd.append('ocr', (ocrBox && ocrBox.checked) ? '1' : '0');
   fd.append('ocr_font', ocrFont ? ocrFont.value : 'DejaVu Sans');
   fd.append('palette', paletteSel ? paletteSel.value : '0');
+  fd.append('palette_k', paletteK ? paletteK.value : '16');
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}
