@@ -147,7 +147,7 @@ def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=No
 def _trace_bw(src: Path, dst: Path, out_dir: Path) -> None:
     gray = Image.open(src).convert("L")
     thr = otsu_threshold(gray)
-    mask = gray.point(lambda p: 255 if p < thr else 0, mode="1")
+    mask = gray.point(lambda p: 0 if p < thr else 255, mode="1")
     pbm = out_dir / "mask.pbm"
     mask.save(pbm)
     proc = subprocess.run(
