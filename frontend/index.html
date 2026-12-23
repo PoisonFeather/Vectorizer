@@ -74,8 +74,8 @@
         <option value="photo">Foto / multe culori</option>
       </select>
     </label>
-    <label>Simplificare <span id="simplifyVal">1</span>
-      <input id="simplify" type="range" min="0" max="5" step="1" value="1" style="width:190px">
+    <label>Simplificare (0 = fidel) <span id="simplifyVal">0</span>
+      <input id="simplify" type="range" min="0" max="5" step="1" value="0" style="width:190px">
     </label>
     <label>Culori maxime (0 = auto)
       <input id="maxcolors" type="number" min="0" max="256" step="1" value="0"
@@ -141,6 +141,7 @@
   <div class="hint">
     Textul iese ca forme vectoriale (fidel vizual). Exporturile sunt full-colour (culoare) sau monocolor (alb-negru),
     pentru print, tăiere sau gravare. Imaginile sunt procesate local și nu părăsesc serverul.
+    Simplificare 0 = contururi fidele (fișier mai mare); valori mari rotunjesc colțurile.
   </div>
 </main>
 
