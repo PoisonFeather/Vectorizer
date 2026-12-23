@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-DEFAULT_MODEL = os.environ.get("NANO_BANANA_MODEL", "gemini-3-pro-image-preview")
+DEFAULT_MODEL = os.environ.get("NANO_BANANA_MODEL", "gemini-nano-banana-3")
 
 
 class NanoError(RuntimeError):
@@ -46,7 +46,7 @@ def has_key() -> bool:
 
 
 def edit_image(img: Image.Image, prompt: str, model: str | None = None,
-               timeout: int = 240) -> Image.Image:
+               mask: Image.Image | None = None, timeout: int = 300) -> Image.Image:
     """Send *img* + *prompt* to nano banana, return the edited image."""
     key = api_key()
     if not key:
@@ -56,15 +56,22 @@ def edit_image(img: Image.Image, prompt: str, model: str | None = None,
     img.convert("RGB").save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
+    parts: list[dict] = [{"text": prompt}]
+    base = {"inlineData": {"mimeType": "image/png", "data": b64}}
+    if mask is not None:
+        # nano banana 3 hard mask: white (>127) = editable, black = locked
+        mbuf = io.BytesIO()
+        mask.convert("L").save(mbuf, format="PNG")
+        mb64 = base64.b64encode(mbuf.getvalue()).decode("ascii")
+        parts.append({**base, "imageMetadata": {"referenceType": "BASE_IMAGE"}})
+        parts.append({"inlineData": {"mimeType": "image/png", "data": mb64},
+                      "imageMetadata": {"referenceType": "MASK"}})
+    else:
+        parts.append(base)
+
     payload = {
-        "contents": [{
-            "role": "user",
-            "parts": [
-                {"text": prompt},
-                {"inline_data": {"mime_type": "image/png", "data": b64}},
-            ],
-        }],
-        "generationConfig": {"responseModalities": ["IMAGE"]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
     }
     model = model or DEFAULT_MODEL
     url = f"{API_BASE}/{model}:generateContent"
@@ -85,6 +92,8 @@ def edit_image(img: Image.Image, prompt: str, model: str | None = None,
 
     for cand in body.get("candidates", []):
         for part in cand.get("content", {}).get("parts", []):
+            if part.get("thought"):
+                continue
             inline = part.get("inlineData") or part.get("inline_data")
             if inline and str(inline.get("mimeType", inline.get("mime_type", ""))).startswith("image/"):
                 raw = base64.b64decode(inline["data"])
