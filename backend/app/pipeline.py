@@ -271,7 +271,7 @@ def flatten_text(img: Image.Image, palette: list[tuple[int, int, int]],
                 for c in pal
             ], dtype=np.int32)
             hit = remap[cell] == ink_i
-            hit = _drop_border_blobs(hit)
+            # hit = _drop_border_blobs(hit)
             out[y0:y1, x0:x1] = pal[np.where(hit, ink_i, bg_i)]
             done += 1
 
