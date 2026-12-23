@@ -385,6 +385,8 @@ go.addEventListener('click', async () => {
   err.textContent = '';
   go.disabled = true; go.textContent = 'Se vectorizează…';
   const fd = new FormData();
+  const jid = Array.from(crypto.getRandomValues(new Uint8Array(6))).map(b => b.toString(16).padStart(2, '0')).join('');
+  fd.append('job_id', jid);
   fd.append('file', currentFile);
   fd.append('mode', mode.value);
   fd.append('preset', (paletteSel && paletteSel.value !== '0') ? 'detailed' : preset.value);
@@ -406,7 +408,20 @@ go.addEventListener('click', async () => {
     if(!r.ok || !j || j.detail) throw new Error((j && j.detail) || ('HTTP ' + r.status));
     showResult(j);
   }catch(e){
-    err.textContent = 'Eroare: ' + e.message;
+    // iOS Safari abandona fetch-ul la ~60 s: serverul termina treaba oricum,
+    // deci asteptam jobul dupa id-ul trimis de noi
+    let done = false;
+    for(let i = 0; i < 100 && !done; i++){
+      await new Promise(r => setTimeout(r, 3000));
+      try{
+        const rr = await fetch('/api/jobs/' + jid);
+        if(rr.ok){
+          const jj = await rr.json();
+          if(jj && jj.stats){ showResult(jj); done = true; }
+        }
+      }catch(e2){}
+    }
+    if(!done) err.textContent = 'Eroare: ' + e.message;
   }
   go.disabled = false; go.textContent = 'Vectorizează';
 });

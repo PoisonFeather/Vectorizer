@@ -107,7 +107,8 @@ async def api_vectorize(
     except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(400, "fișierul nu este o imagine validă")
 
-    job_id = uuid.uuid4().hex[:12]
+    if not (len(job_id) == 12 and all(c in "0123456789abcdef" for c in job_id)):
+        job_id = uuid.uuid4().hex[:12]
     out_dir = JOBS / job_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
