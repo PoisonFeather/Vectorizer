@@ -328,7 +328,7 @@ let curJobId = null;
 function showResult(j){
   curJobId = j.id;
   const aiw = document.getElementById('aiwrap'); if(aiw) aiw.hidden = false;
-  const mm = document.getElementById('mimg'); if(mm){ mm.src = u.original + '?t=' + Date.now(); const mw = document.getElementById('maskwrap'); if(mw) mw.style.display = ''; }
+  const mm = document.getElementById('mimg'); if(mm){ mm.src = j.urls.original + '?t=' + Date.now(); const mw = document.getElementById('maskwrap'); if(mw) mw.style.display = ''; }
   const u = j.urls, s = j.stats;
   $('#result').hidden = false;
   $('#orig').src = u.original + '?t=' + Date.now();
