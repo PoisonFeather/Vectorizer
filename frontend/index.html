@@ -54,12 +54,30 @@
   .hist .meta{font-size:11px;color:var(--muted)}
   .hist .links{display:flex;gap:8px;margin-top:4px;font-size:12px}
   .hist .links a{color:var(--accent);text-decoration:none;font-weight:600}
+  .ghid-btn{background:var(--paper);color:var(--ink);border:1px solid var(--line);font-size:14px;
+    padding:8px 14px;border-radius:10px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .ghid-btn:hover{background:var(--paper);border-color:var(--accent2);color:var(--accent)}
+  .gmodal{position:fixed;inset:0;background:rgba(40,30,20,.45);display:none;align-items:center;
+    justify-content:center;padding:20px;z-index:50}
+  .gmodal.open{display:flex}
+  .gcard{background:var(--paper);border-radius:18px;max-width:760px;width:100%;max-height:88vh;
+    overflow:auto;padding:24px 28px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .gcard h2{margin:0 0 6px;font-size:22px}
+  .gcard h3{margin:18px 0 4px;font-size:15px}
+  .gcard ul{margin:4px 0;padding-left:20px;font-size:14px;line-height:1.55}
+  .gcard p{font-size:14px;line-height:1.5;margin:6px 0}
+  .gclose{float:right;background:var(--paper);color:var(--ink);border:1px solid var(--line);
+    font-size:13px;padding:6px 12px;border-radius:10px;cursor:pointer}
+  .gclose:hover{background:var(--paper);color:var(--accent);border-color:var(--accent2)}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">Vectorizer</div>
-  <div class="sub">Vectorizare automată a imaginilor · export SVG / PDF / EPS pentru producție</div>
+<header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+  <div>
+    <div class="brand">Vectorizer</div>
+    <div class="sub">Vectorizare automată a imaginilor · export SVG / PDF / EPS pentru producție</div>
+  </div>
+  <button class="ghid-btn" id="ghidBtn" type="button">Ghid</button>
 </header>
 <main>
   <div id="drop" class="drop">
@@ -169,6 +187,49 @@
     Simplificare 0 = contururi fidele (fișier mai mare); valori mari rotunjesc colțurile.
   </div>
 </main>
+
+<div class="gmodal" id="ghidModal">
+  <div class="gcard">
+    <button class="gclose" id="ghidClose" type="button">Închide ✕</button>
+    <h2>Ghid rapid — Vectorizer</h2>
+
+    <h3>1. Încarcă imaginea</h3>
+    <p>Trage fișierul în pagină, dă click pe zonă sau lipește cu Ctrl+V.
+       Ideal 1500–2500 px lățime; sub 1000 px bifează „Upscale 2×”.</p>
+
+    <h3>2. Setări recomandate</h3>
+    <ul>
+      <li><b>Paletă: Auto</b> — mereu. Fără ea („Dezactivat”) apar halouri gri în jurul formelor.</li>
+      <li><b>Detaliu culori</b>: <i>Puține (8)</i> la logo/grafică plată (2–4 culori);
+        <i>Normal (16)</i> la majoritatea; <i>Multe / Foarte multe (24–32)</i> la ilustrații cu multe nuanțe
+        (piele, umbre, gradienturi).</li>
+      <li><b>Simplificare: 0</b> — contururi fidele. Valori mari = fișier mai mic, dar colțurile se rotunjesc.</li>
+      <li><b>Upscale 2×</b> — bifat, mai ales la text mic / detalii fine.</li>
+      <li><b>Curățare</b> — pentru poze/JPEG cu zgomot.</li>
+      <li><b>Elimină fundalul</b> — fundal transparent (print pe tricou / autocolant).</li>
+      <li><b>Tip vector: Alb-negru</b> — doar pentru tăiere / gravare (o singură culoare).</li>
+    </ul>
+
+    <h3>3. De știut</h3>
+    <ul>
+      <li><b>Textul</b>: dacă în sursă literele sunt mai mici de ~25 px, iese „desenat”, nu font.
+        Fie sursă mai mare, fie textul se rescrie în Corel/Illustrator.</li>
+      <li><b>Gradienturile</b> devin benzi plate — e în natura vectorizării.</li>
+      <li>Fundalul pare schimbat? Verifică să nu fie „Paletă” pe „Dezactivat”.</li>
+      <li>Exporturile sunt <b>RGB</b> (fără CMYK).</li>
+    </ul>
+
+    <h3>4. Fișiere</h3>
+    <ul>
+      <li><b>SVG</b> — editare (Corel, Illustrator, Inkscape)</li>
+      <li><b>PDF</b> — print</li>
+      <li><b>EPS</b> — tipografie / tăiere</li>
+    </ul>
+
+    <h3>5. Dacă nu iese bine</h3>
+    <p>Schimbă „Detaliu culori” (16 → 24) și verifică „Upscale 2×”. O conversie durează sub 30 s.</p>
+  </div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -298,6 +359,15 @@ go.addEventListener('click', async () => {
 
 loadHistory();
 syncPresetUi();
+
+// --- ghid ---
+const ghidBtn = $('#ghidBtn'), ghidModal = $('#ghidModal'), ghidClose = $('#ghidClose');
+if(ghidBtn && ghidModal){
+  ghidBtn.addEventListener('click', () => ghidModal.classList.add('open'));
+  if(ghidClose) ghidClose.addEventListener('click', () => ghidModal.classList.remove('open'));
+  ghidModal.addEventListener('click', e => { if(e.target === ghidModal) ghidModal.classList.remove('open'); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') ghidModal.classList.remove('open'); });
+}
 </script>
 </body>
 </html>
