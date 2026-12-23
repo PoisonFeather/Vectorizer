@@ -64,7 +64,7 @@ async def api_vectorize(
     palette: int = Form(0),
     remove_bg: int = Form(0),
     palette_k: int = Form(16),
-    text_clean: int = Form(1),
+    text_clean: int = Form(0),
 ):
     if mode not in MODES:
         raise HTTPException(400, f"mod necunoscut: {mode}")
