@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import cairosvg
+import numpy as np
 import vtracer
 from PIL import Image, ImageFilter
 
@@ -72,6 +73,62 @@ def prepare(img: Image.Image, upscale: bool = True, scale: float = 1.0) -> Image
         if nw * nh <= 8_000_000:
             img = img.resize((nw, nh), LANCZOS)
     return img
+
+
+def _kmeans_colors(samples: np.ndarray, k: int, iters: int = 20, seed: int = 0):
+    rng = np.random.default_rng(seed)
+    cent = samples[rng.choice(len(samples), k, replace=False)].copy()
+    lab = np.zeros(len(samples), dtype=np.int32)
+    for _ in range(iters):
+        d = ((samples[:, None, :] - cent[None, :, :]) ** 2).sum(2)
+        lab = d.argmin(1)
+        for j in range(k):
+            mask = lab == j
+            if mask.any():
+                cent[j] = samples[mask].mean(0)
+    return cent, lab
+
+
+def palette_snap(img: Image.Image, max_colors: int = 0,
+                 merge_dist: float = 40.0, min_cover: float = 0.025) -> Image.Image:
+    """Reduce the image to a small flat palette — this is what kills the halo.
+
+    k-means (k=10) → merge near-identical centres (coverage summed) → drop
+    clusters covering less than *min_cover* of the image (anti-alias bands,
+    JPEG noise) → hard nearest-colour assignment.  ``max_colors`` > 0 keeps
+    only the N biggest.
+    """
+    arr = np.asarray(img.convert("RGB")).astype(np.float32)
+    h, w, _ = arr.shape
+    step = max(1, round(max(h, w) / 400))
+    samp = arr[::step, ::step].reshape(-1, 3)
+    cent, lab = _kmeans_colors(samp, k=min(10, len(samp)))
+    cov = np.bincount(lab, minlength=len(cent)) / len(lab)
+
+    merged_c: list[np.ndarray] = []
+    merged_cov: list[float] = []
+    for i in np.argsort(-cov):
+        c = cent[i]
+        for j, m in enumerate(merged_c):
+            if float(np.linalg.norm(c - m)) <= merge_dist:
+                merged_cov[j] += float(cov[i])
+                break
+        else:
+            merged_c.append(c.copy())
+            merged_cov.append(float(cov[i]))
+
+    picked = [c for c, cv in zip(merged_c, merged_cov) if cv >= min_cover] or [merged_c[0]]
+    if max_colors and max_colors > 0:
+        picked = picked[:max_colors]
+    pal = np.array(picked, dtype=np.float32)
+
+    flat = arr.reshape(-1, 3)
+    assign = np.empty(len(flat), dtype=np.int32)
+    for s in range(0, len(flat), 400_000):
+        ch = flat[s:s + 400_000]
+        assign[s:s + 400_000] = (((ch[:, None, :] - pal[None, :, :]) ** 2).sum(2)).argmin(1)
+    res = pal[assign].reshape(h, w, 3).astype(np.uint8)
+    return Image.fromarray(res)
 
 
 def otsu_threshold(gray: Image.Image) -> int:
@@ -198,7 +255,7 @@ def count_paths(svg: Path) -> int:
 
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
-              ocr: bool = False, ocr_font: str = "DejaVu Sans") -> dict:
+              ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -214,6 +271,12 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if clean:
         # denoise before tracing: JPEG speckles become vector specks otherwise
         img = img.filter(ImageFilter.MedianFilter(3))
+
+    palette_colors = 0
+    if palette:
+        # flat palette first: removes the anti-alias halo before tracing
+        img = palette_snap(img, max_colors=palette if palette > 0 else 0)
+        palette_colors = len(np.unique(np.asarray(img)[::8, ::8].reshape(-1, 3), axis=0))
 
     text_svg = ""
     ocr_lines = 0
@@ -252,4 +315,5 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         "eps_bytes": eps.stat().st_size,
         "seconds": round(time.time() - t0, 2),
         "ocr_lines": ocr_lines,
+        "palette_colors": palette_colors,
     }

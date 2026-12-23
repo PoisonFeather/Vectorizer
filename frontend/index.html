@@ -81,12 +81,24 @@
       <input id="maxcolors" type="number" min="0" max="256" step="1" value="0"
              style="font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);width:120px">
     </label>
+    <label>Paletă (elimină haloul)
+      <select id="palette">
+        <option value="0">Dezactivat</option>
+        <option value="-1">Auto (culorile din imagine)</option>
+        <option value="2">2 culori</option>
+        <option value="3">3 culori</option>
+        <option value="4">4 culori</option>
+        <option value="6">6 culori</option>
+        <option value="8">8 culori</option>
+      </select>
+    </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="upscale" type="checkbox" style="width:18px;height:18px"> Upscale 2× (text mic)
     </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="clean" type="checkbox" style="width:18px;height:18px"> Curățare (reduce zgomot)
     </label>
+    <!-- OCR paused until the text-replacement path is production-safe
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="ocr" type="checkbox" style="width:18px;height:18px"> OCR (text editabil)
     </label>
@@ -103,6 +115,7 @@
         <option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
       </select>
     </label>
+    -->
     <button id="go">Vectorizează</button>
   </div>
   <div id="err"></div>
@@ -138,6 +151,7 @@ const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#
 const upscaleBox = $('#upscale');
 const cleanBox = $('#clean');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
+const paletteSel = $('#palette');
 const go = $('#go'), err = $('#err');
 let currentFile = null;
 
@@ -174,7 +188,8 @@ function showResult(j){
     kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes) +
     (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '') +
     (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '') +
-    (j.ocr ? ' · OCR ' + (s.ocr_lines || 0) + ' linii' : '');
+    (j.ocr ? ' · OCR ' + (s.ocr_lines || 0) + ' linii' : '') +
+    (j.palette ? ' · paletă ' + (s.palette_colors || 0) + ' culori' : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
   setClip();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
@@ -198,8 +213,9 @@ go.addEventListener('click', async () => {
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleBox.checked ? '1' : '0');
   fd.append('clean', cleanBox.checked ? '1' : '0');
-  fd.append('ocr', ocrBox.checked ? '1' : '0');
-  fd.append('ocr_font', ocrFont.value);
+  fd.append('ocr', (ocrBox && ocrBox.checked) ? '1' : '0');
+  fd.append('ocr_font', ocrFont ? ocrFont.value : 'DejaVu Sans');
+  fd.append('palette', paletteSel ? paletteSel.value : '0');
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}

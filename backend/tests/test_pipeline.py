@@ -91,3 +91,11 @@ def test_ocr_path(tmp_path):
     stats = vectorize(src, out, mode="bw", ocr=True)
     assert (out / "out.svg").exists()
     assert stats["ocr_lines"] >= 0
+
+
+def test_palette_snap(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "pal"
+    stats = vectorize(src, out, mode="color", preset="detailed", palette=-1)
+    assert (out / "out.svg").exists()
+    assert stats["palette_colors"] >= 1
