@@ -101,8 +101,10 @@ def _mode_color(flat: np.ndarray) -> np.ndarray:
 def _detail_settings(k: int) -> dict:
     """Higher 'Detaliu culori' (k) also relaxes the anti-alias filters:
     watercolours/soft shading need more, closer clusters to keep their tints."""
-    t = min(1.0, max(0.0, (k - 8) / 24.0))
-    return {"merge_dist": 35 - 20 * t, "min_cover": 0.02 - 0.015 * t, "erode_min": 0.12 - 0.09 * t}
+    t = min(2.0, max(0.0, (k - 8) / 24.0))
+    return {"merge_dist": max(2.0, 35 - 20 * t),
+            "min_cover": max(0.0, 0.02 - 0.015 * t),
+            "erode_min": max(0.0, 0.12 - 0.09 * t)}
 
 
 def _clamp_rgb(c) -> tuple[int, int, int]:
@@ -310,7 +312,13 @@ def mask_outer_background(img: Image.Image, bg: tuple[int, int, int], thresh: in
     Only the outer background becomes the sentinel colour — interior whites
     (snow, white details) are left alone. Returns (new image, sentinel).
     """
-    work = img.convert("RGB").copy()
+    orig = img.convert("RGB").copy()
+    _oa = np.asarray(orig)
+    white = _oa.min(2) >= 245
+    _blk = _oa.copy()
+    if white.any():
+        _blk[white] = (1, 2, 3)   # pure-white details (QR boxes, snow) must not flood
+    work = Image.fromarray(_blk)
     w, h = work.size
     px = work.load()
     seeds = ([(x, 0) for x in range(0, w, max(1, w // 64))]
@@ -329,6 +337,10 @@ def mask_outer_background(img: Image.Image, bg: tuple[int, int, int], thresh: in
         c = px[x, y]
         if (c[0] - bg[0]) ** 2 + (c[1] - bg[1]) ** 2 + (c[2] - bg[2]) ** 2 <= 40 * 40:
             ImageDraw.floodfill(work, (x, y), SENTINEL, thresh=thresh)
+    if white.any():
+        _wa = np.asarray(work).copy()
+        _wa[white] = _oa[white]
+        work = Image.fromarray(_wa)
     return work, SENTINEL
 
 
@@ -484,6 +496,14 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         # detect the flat palette; vtracer snaps to it itself (Config.palette)
         cap = palette if palette > 0 else (max_colors if max_colors else 0)
         palette_list = detect_palette(img, max_colors=cap, k=palette_k, **_detail_settings(palette_k))
+        palette_colors = len(palette_list)
+
+    if palette_list:
+        _pa = np.asarray(img.convert("RGB"))
+        _wpx = int((_pa.min(2) >= 250).sum())
+        if _wpx > _pa.shape[0] * _pa.shape[1] * 0.002 and all(
+                int(((np.array(c) - 255) ** 2).sum()) > 25 * 25 for c in palette_list):
+            palette_list.append((255, 255, 255))
         palette_colors = len(palette_list)
 
     text_flats = 0
