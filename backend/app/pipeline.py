@@ -90,39 +90,73 @@ def _kmeans_colors(samples: np.ndarray, k: int, iters: int = 20, seed: int = 0):
 
 
 def palette_snap(img: Image.Image, max_colors: int = 0,
-                 merge_dist: float = 40.0, min_cover: float = 0.025) -> Image.Image:
-    """Reduce the image to a small flat palette — this is what kills the halo.
+                 merge_dist: float = 35.0, min_cover: float = 0.02,
+                 erode_min: float = 0.12) -> Image.Image:
+    """Reduce the image to a flat palette — this is what kills the halo.
 
-    k-means (k=10) → merge near-identical centres (coverage summed) → drop
-    clusters covering less than *min_cover* of the image (anti-alias bands,
-    JPEG noise) → hard nearest-colour assignment.  ``max_colors`` > 0 keeps
-    only the N biggest.
+    Works on the *content* colours (everything far from the dominant
+    background), so a big white area can no longer eat all the clusters.
+    Anti-alias bands are dropped with an erosion test (they are thin: after
+    two 3x3 erosions almost nothing is left; a real coloured shape survives).
+    ``max_colors`` > 0 keeps only N colours in total.
     """
     arr = np.asarray(img.convert("RGB")).astype(np.float32)
     h, w, _ = arr.shape
-    step = max(1, round(max(h, w) / 400))
-    samp = arr[::step, ::step].reshape(-1, 3)
-    cent, lab = _kmeans_colors(samp, k=min(10, len(samp)))
-    cov = np.bincount(lab, minlength=len(cent)) / len(lab)
-
-    merged_c: list[np.ndarray] = []
-    merged_cov: list[float] = []
-    for i in np.argsort(-cov):
-        c = cent[i]
-        for j, m in enumerate(merged_c):
-            if float(np.linalg.norm(c - m)) <= merge_dist:
-                merged_cov[j] += float(cov[i])
-                break
-        else:
-            merged_c.append(c.copy())
-            merged_cov.append(float(cov[i]))
-
-    picked = [c for c, cv in zip(merged_c, merged_cov) if cv >= min_cover] or [merged_c[0]]
-    if max_colors and max_colors > 0:
-        picked = picked[:max_colors]
-    pal = np.array(picked, dtype=np.float32)
-
     flat = arr.reshape(-1, 3)
+
+    # background = most common 5-bit colour bin
+    q = (flat // 8).astype(np.int32)
+    key = q[:, 0] * 1024 + q[:, 1] * 32 + q[:, 2]
+    vals, cnt = np.unique(key, return_counts=True)
+    top = int(vals[cnt.argmax()])
+    bg = flat[key == top].mean(0)
+
+    d_bg = np.linalg.norm(flat - bg, axis=1)
+    content_mask = d_bg > 60.0
+    content = flat[content_mask]
+    if len(content) < 200:
+        pal = np.array([bg], dtype=np.float32)
+    else:
+        rng = np.random.default_rng(0)
+        samp = content if len(content) <= 60_000 else content[rng.choice(len(content), 60_000, replace=False)]
+        cent, lab = _kmeans_colors(samp, k=min(10, len(samp)))
+        cov = np.bincount(lab, minlength=len(cent)) / len(lab)
+
+        merged_c: list[np.ndarray] = []
+        merged_cov: list[float] = []
+        for i in np.argsort(-cov):
+            c = cent[i]
+            for j, m in enumerate(merged_c):
+                if float(np.linalg.norm(c - m)) <= merge_dist:
+                    merged_cov[j] += float(cov[i])
+                    break
+            else:
+                merged_c.append(c.copy())
+                merged_cov.append(float(cov[i]))
+
+        cand = np.array(merged_c, dtype=np.float32)
+        lab_full = np.empty(len(flat), dtype=np.int32)
+        for s in range(0, len(flat), 400_000):
+            ch = flat[s:s + 400_000]
+            lab_full[s:s + 400_000] = (((ch[:, None, :] - cand[None, :, :]) ** 2).sum(2)).argmin(1)
+        lab_img = lab_full.reshape(h, w)
+        cmask = content_mask.reshape(h, w)
+
+        kept: list[np.ndarray] = []
+        for j in range(len(merged_c)):
+            m = (lab_img == j) & cmask
+            n = int(m.sum())
+            if n < 50 or merged_cov[j] < min_cover:
+                continue
+            e = Image.fromarray((m * 255).astype(np.uint8))
+            e = e.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))
+            if float((np.asarray(e) > 128).sum()) / n >= erode_min:
+                kept.append(merged_c[j])
+        pal = np.array([bg] + kept, dtype=np.float32)
+
+    if max_colors and max_colors > 0:
+        pal = pal[:max_colors]
+
     assign = np.empty(len(flat), dtype=np.int32)
     for s in range(0, len(flat), 400_000):
         ch = flat[s:s + 400_000]
