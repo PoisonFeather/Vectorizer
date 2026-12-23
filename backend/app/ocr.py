@@ -103,10 +103,18 @@ def tesseract_lines(img: Image.Image, work_dir: Path, lang: str = "ron+eng") -> 
         x1 = max(w["x"] + w["w"] for w in words)
         y1 = max(w["y"] + w["h"] for w in words)
         confs = [w["conf"] for w in words if w["conf"] >= 0]
+        conf = round(sum(confs) / len(confs), 1) if confs else 0.0
+        # only replace text we are confident about — decorative/script lettering
+        # (big display glyphs, logos) reads as low-confidence garbage and must
+        # stay in the trace instead of being turned into ugly DejaVu words
+        if conf < 60:
+            continue
+        if (y1 - y0) > 0.06 * img.height:
+            continue
         out.append({
             "text": text,
             "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0,
-            "conf": round(sum(confs) / len(confs), 1) if confs else 0.0,
+            "conf": conf,
             "words": words,
         })
     out.sort(key=lambda l: (l["y"], l["x"]))
