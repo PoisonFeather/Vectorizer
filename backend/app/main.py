@@ -57,6 +57,7 @@ async def api_vectorize(
     max_colors: int = Form(0),
     upscale: int = Form(2),
     sharpen: int = Form(1),
+    multistep: int = Form(0),
     clean: int = Form(0),
     ocr: int = Form(0),
     ocr_font: str = Form("DejaVu Sans"),
@@ -77,6 +78,8 @@ async def api_vectorize(
         raise HTTPException(400, "upscale trebuie 0, 2, 3 sau 4")
     if sharpen not in (0, 1):
         raise HTTPException(400, "sharpen trebuie 0 sau 1")
+    if multistep not in (0, 1):
+        raise HTTPException(400, "multistep trebuie 0 sau 1")
     if clean not in (0, 1):
         raise HTTPException(400, "clean trebuie 0 sau 1")
     if ocr not in (0, 1):
@@ -128,6 +131,7 @@ async def api_vectorize(
             palette_k=palette_k,
             text_clean=bool(text_clean),
             sharpen=bool(sharpen),
+            multistep=bool(multistep),
         )
     except VectorizeError as exc:
         raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
@@ -142,6 +146,7 @@ async def api_vectorize(
         "max_colors": max_colors if mode == "color" else None,
         "upscale": upscale,
         "sharpen": bool(sharpen),
+        "multistep": bool(multistep),
         "clean": bool(clean),
         "ocr": bool(ocr),
         "ocr_font": ocr_font if ocr else None,
@@ -155,7 +160,7 @@ async def api_vectorize(
 
     return {"id": job_id, "urls": _job_urls(job_id), "stats": stats, "mode": mode,
             "preset": meta["preset"], "simplify": meta["simplify"], "max_colors": meta["max_colors"],
-            "upscale": meta["upscale"], "sharpen": meta["sharpen"], "clean": meta["clean"], "ocr": meta["ocr"],
+            "upscale": meta["upscale"], "sharpen": meta["sharpen"], "multistep": meta["multistep"], "clean": meta["clean"], "ocr": meta["ocr"],
             "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"], "text_clean": meta["text_clean"]}
 
 

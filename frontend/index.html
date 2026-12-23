@@ -143,6 +143,9 @@
       <input id="sharpen" type="checkbox" style="width:18px;height:18px" checked> Claritate (sharp)
     </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
+      <input id="multistep" type="checkbox" style="width:18px;height:18px" checked> Multi-step (anti-halo)
+    </label>
+    <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="removebg" type="checkbox" style="width:18px;height:18px"> Elimină fundalul
     </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
@@ -222,6 +225,8 @@
       <li><b>Elimină fundalul</b> — fundal transparent (print pe tricou / autocolant).</li>
       <li><b>Text curat (OCR)</b> — implicit: literele devin o singură culoare (hârtie + cerneală)
         în loc de petice; debifează dacă strică un decor.</li>
+      <li><b>Multi-step (anti-halo)</b> — paletă → filtru de majoritate 3×3 pe etichete:
+        șterge petele de 1 px din antialias/hârtie.</li>
       <li><b>Tip vector: Alb-negru</b> — doar pentru tăiere / gravare (o singură culoare).</li>
     </ul>
 
@@ -252,6 +257,7 @@ const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('
 const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
 const upscaleSel = $('#upscale');
 const sharpenBox = $('#sharpen');
+const multistepBox = $('#multistep');
 const cleanBox = $('#clean');
 const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
@@ -360,6 +366,7 @@ go.addEventListener('click', async () => {
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleSel ? upscaleSel.value : '2');
   fd.append('sharpen', (sharpenBox && sharpenBox.checked) ? '1' : '0');
+  fd.append('multistep', (multistepBox && multistepBox.checked) ? '1' : '0');
   fd.append('clean', cleanBox.checked ? '1' : '0');
   fd.append('remove_bg', removeBgBox.checked ? '1' : '0');
   fd.append('ocr', (ocrBox && ocrBox.checked) ? '1' : '0');

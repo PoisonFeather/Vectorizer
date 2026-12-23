@@ -214,6 +214,26 @@ def _drop_border_blobs(mask: np.ndarray) -> np.ndarray:
     return out
 
 
+def multistep_clean(img: Image.Image, palette: list[tuple[int, int, int]]) -> Image.Image:
+    """Multi-step clean-up: snap to palette, then a 3x3 mode filter on labels.
+
+    Antialias fringes and paper grain show up as single-pixel label specks that
+    vtracer then traces as tiny shapes (halo). A mode filter on the label map
+    deletes them while keeping the edges of the real shapes.
+    """
+    arr = np.asarray(img.convert("RGB")).astype(np.int32)
+    h, w, _ = arr.shape
+    pal = np.array(palette, dtype=np.int32)
+    flat = arr.reshape(-1, 3)
+    lab = np.empty(len(flat), dtype=np.int32)
+    for s in range(0, len(flat), 400_000):
+        ch = flat[s:s + 400_000]
+        lab[s:s + 400_000] = (((ch[:, None, :] - pal[None, :, :]) ** 2).sum(2)).argmin(1)
+    lab = lab.reshape(h, w).astype(np.uint8)
+    lab = np.asarray(Image.fromarray(lab).filter(ImageFilter.ModeFilter(3)))
+    return Image.fromarray(pal[lab.astype(np.int32)].astype(np.uint8))
+
+
 def flatten_text(img: Image.Image, palette: list[tuple[int, int, int]],
                  work_dir: Path) -> tuple[Image.Image, int]:
     """Force OCR-detected words to 2 colours (paper + ink).
@@ -484,7 +504,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
               ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0,
               remove_bg: bool = False, palette_k: int = 16, text_clean: bool = True,
-              sharpen: bool = False) -> dict:
+              sharpen: bool = False, multistep: bool = False) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -516,6 +536,9 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
                 int(((np.array(c) - 255) ** 2).sum()) > 25 * 25 for c in palette_list):
             palette_list.append((255, 255, 255))
         palette_colors = len(palette_list)
+
+    if multistep and palette_list:
+        img = multistep_clean(img, palette_list)
 
     text_flats = 0
     if palette_list and text_clean:
