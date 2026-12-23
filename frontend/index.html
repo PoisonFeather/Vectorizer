@@ -171,6 +171,15 @@ const cleanBox = $('#clean');
 const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
 const paletteSel = $('#palette');
+
+// when a palette is active the preset's colour settings don't apply any more
+// (vtracer gets the fixed palette) — only filter_speckle from 'detailed'
+function syncPresetUi(){
+  const active = paletteSel && paletteSel.value !== '0';
+  const label = preset.closest('label');
+  if(label) label.style.display = active ? 'none' : '';
+}
+if(paletteSel) paletteSel.addEventListener('change', syncPresetUi);
 const go = $('#go'), err = $('#err');
 let currentFile = null;
 
@@ -255,7 +264,7 @@ go.addEventListener('click', async () => {
   const fd = new FormData();
   fd.append('file', currentFile);
   fd.append('mode', mode.value);
-  fd.append('preset', preset.value);
+  fd.append('preset', (paletteSel && paletteSel.value !== '0') ? 'detailed' : preset.value);
   fd.append('simplify', simplify.value);
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleBox.checked ? '1' : '0');
@@ -276,6 +285,7 @@ go.addEventListener('click', async () => {
 });
 
 loadHistory();
+syncPresetUi();
 </script>
 </body>
 </html>

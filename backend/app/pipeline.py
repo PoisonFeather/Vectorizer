@@ -18,7 +18,7 @@ from pathlib import Path
 import cairosvg
 import numpy as np
 import vtracer
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 # preset -> (color_precision, layer_difference, filter_speckle) for vtracer
 PRESETS: dict[str, tuple[int, int, int]] = {
@@ -193,6 +193,37 @@ def strip_background(svg: Path, bg: tuple[int, int, int], tol: float = 45.0) -> 
     return removed
 
 
+SENTINEL = (255, 0, 255)
+
+
+def mask_outer_background(img: Image.Image, bg: tuple[int, int, int], thresh: int = 60):
+    """Flood-fill the background connected to the image border with a sentinel.
+
+    Only the outer background becomes the sentinel colour — interior whites
+    (snow, white details) are left alone. Returns (new image, sentinel).
+    """
+    work = img.convert("RGB").copy()
+    w, h = work.size
+    px = work.load()
+    seeds = ([(x, 0) for x in range(0, w, max(1, w // 64))]
+             + [(x, h - 1) for x in range(0, w, max(1, w // 64))]
+             + [(0, y) for y in range(0, h, max(1, h // 64))]
+             + [(w - 1, y) for y in range(0, h, max(1, h // 64))])
+    for (x, y) in seeds:
+        c = px[x, y]
+        if (c[0] - bg[0]) ** 2 + (c[1] - bg[1]) ** 2 + (c[2] - bg[2]) ** 2 <= 40 * 40:
+            ImageDraw.floodfill(work, (x, y), SENTINEL, thresh=thresh)
+    # the main background may be enclosed by a frame — seed it from inside too
+    inner = [(w // 2, h // 2), (w // 4, h // 4), (3 * w // 4, h // 4),
+             (w // 4, 3 * h // 4), (3 * w // 4, 3 * h // 4),
+             (w // 2, h // 4), (w // 2, 3 * h // 4), (w // 4, h // 2), (3 * w // 4, h // 2)]
+    for (x, y) in inner:
+        c = px[x, y]
+        if (c[0] - bg[0]) ** 2 + (c[1] - bg[1]) ** 2 + (c[2] - bg[2]) ** 2 <= 40 * 40:
+            ImageDraw.floodfill(work, (x, y), SENTINEL, thresh=thresh)
+    return work, SENTINEL
+
+
 def otsu_threshold(gray: Image.Image) -> int:
     """Otsu threshold for a greyscale image."""
     hist = gray.histogram()
@@ -347,6 +378,12 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         palette_list = detect_palette(img, max_colors=cap)
         palette_colors = len(palette_list)
 
+    sentinel = None
+    if remove_bg and mode == "color" and palette_list:
+        # outer background -> sentinel colour; vtracer traces it as its own fill
+        img, sentinel = mask_outer_background(img, palette_list[0])
+        palette_list.append(sentinel)
+
     text_svg = ""
     ocr_lines = 0
     if ocr:
@@ -373,7 +410,9 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         ocr_mod.inject_text(svg, text_svg)
 
     bg_removed = 0
-    if remove_bg and mode == "color":
+    if sentinel is not None:
+        bg_removed = strip_background(svg, sentinel)
+    elif remove_bg and mode == "color":
         bg_removed = strip_background(svg, dominant_color(img))
 
     pdf = out_dir / "out.pdf"
