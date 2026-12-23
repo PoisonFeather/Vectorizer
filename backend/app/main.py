@@ -165,6 +165,29 @@ async def api_vectorize(
             "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"], "text_clean": meta["text_clean"]}
 
 
+@app.get("/api/settings")
+def api_settings():
+    from . import nano
+    return {"nano_key": nano.has_key()}
+
+
+@app.post("/api/settings/nano_key")
+def api_set_nano_key(key: str = Form("")):
+    """Salvează (sau șterge, cu câmp gol) cheia nano banana în data/.nano_key."""
+    from . import nano
+    p = nano._data_dir() / ".nano_key"
+    if not key.strip():
+        if p.exists():
+            p.unlink()
+        return {"nano_key": False}
+    p.write_text(key.strip(), encoding="utf-8")
+    try:
+        p.chmod(0o600)
+    except OSError:
+        pass
+    return {"nano_key": True}
+
+
 @app.post("/api/jobs/{job_id}/edit")
 async def api_edit(job_id: str, prompt: str = Form(...)):
     """Edit a job's image with nano banana (Gemini) and re-vectorize the result."""

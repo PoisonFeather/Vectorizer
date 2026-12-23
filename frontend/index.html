@@ -145,6 +145,10 @@
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="multistep" type="checkbox" style="width:18px;height:18px"> Multi-step (anti-halo)
     </label>
+    <label>Cheie nano banana
+      <input id="nanokey" type="password" placeholder="AIza…" style="min-width:190px">
+    </label>
+    <button class="ghid-btn" id="savekey" type="button" style="padding:7px 12px;align-self:flex-end">Salvează cheia</button>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="removebg" type="checkbox" style="width:18px;height:18px"> Elimină fundalul
     </label>
@@ -387,6 +391,21 @@ go.addEventListener('click', async () => {
 
 loadHistory();
 syncPresetUi();
+
+// --- cheie nano banana ---
+const saveKeyBtn = document.getElementById('savekey');
+if(saveKeyBtn){
+  saveKeyBtn.addEventListener('click', async () => {
+    const inp = document.getElementById('nanokey');
+    const fd = new FormData();
+    fd.append('key', inp.value.trim());
+    const r = await fetch('/api/settings/nano_key', {method: 'POST', body: fd});
+    const j = await r.json();
+    saveKeyBtn.textContent = j.nano_key ? 'Cheie salvată ✓' : 'Cheie ștearsă';
+    setTimeout(() => { saveKeyBtn.textContent = 'Salvează cheia'; }, 1800);
+    if(j.nano_key) inp.value = '';
+  });
+}
 
 // --- ghid ---
 const ghidBtn = $('#ghidBtn'), ghidModal = $('#ghidModal'), ghidClose = $('#ghidClose');
