@@ -252,6 +252,9 @@ def flatten_text(img: Image.Image, palette: list[tuple[int, int, int]],
                 continue
             if wd["conf"] >= 0 and wd["conf"] < 55:
                 continue
+            # tiny caps/serif text: binarising at pixel level breaks the hairlines
+            if wd["h"] < 45:
+                continue
             x0, y0 = max(0, wd["x"] - 2), max(0, wd["y"] - 2)
             x1, y1 = min(w, wd["x"] + wd["w"] + 2), min(h, wd["y"] + wd["h"] + 2)
             cell = lab[y0:y1, x0:x1]
