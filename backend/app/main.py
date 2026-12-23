@@ -45,7 +45,8 @@ def _job_urls(job_id: str) -> dict:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "vectorizer"}
+    from . import nano
+    return {"status": "ok", "service": "vectorizer", "nano_key": nano.has_key()}
 
 
 @app.post("/api/vectorize")
@@ -163,6 +164,83 @@ async def api_vectorize(
             "upscale": meta["upscale"], "sharpen": meta["sharpen"], "multistep": meta["multistep"], "clean": meta["clean"], "ocr": meta["ocr"],
             "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"], "text_clean": meta["text_clean"]}
 
+
+@app.post("/api/jobs/{job_id}/edit")
+async def api_edit(job_id: str, prompt: str = Form(...)):
+    """Edit a job's image with nano banana (Gemini) and re-vectorize the result."""
+    from . import nano
+
+    src = JOBS / job_id
+    orig = src / "original.png"
+    if not orig.exists():
+        raise HTTPException(404, "job inexistent")
+    if not prompt.strip():
+        raise HTTPException(400, "prompt gol")
+    try:
+        edited = nano.edit_image(Image.open(orig), prompt)
+    except nano.NanoError as exc:
+        raise HTTPException(502, f"nano banana: {exc}")
+
+    src_meta: dict = {}
+    mp = src / "meta.json"
+    if mp.exists():
+        try:
+            src_meta = json.loads(mp.read_text(encoding="utf-8"))
+        except ValueError:
+            src_meta = {}
+
+    new_id = uuid.uuid4().hex[:12]
+    out_dir = JOBS / new_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    edited.save(out_dir / "original.png")
+
+    up = src_meta.get("upscale") or 2
+    if up == 1:
+        up = 2
+    mode = "bw" if src_meta.get("mode") == "bw" else "color"
+    try:
+        stats = vectorize(
+            out_dir / "original.png", out_dir, mode=mode,
+            preset=src_meta.get("preset") or "detailed",
+            simplify=src_meta.get("simplify") if src_meta.get("simplify") is not None else 0,
+            max_colors=src_meta.get("max_colors") or None,
+            scale=float(up) if up else 2.0,
+            clean=bool(src_meta.get("clean")),
+            palette=(src_meta.get("palette") if src_meta.get("palette") is not None else -1) if mode == "color" else 0,
+            remove_bg=bool(src_meta.get("remove_bg")),
+            palette_k=src_meta.get("palette_k") or 16,
+            text_clean=bool(src_meta.get("text_clean")),
+            sharpen=bool(src_meta.get("sharpen", True)),
+            multistep=bool(src_meta.get("multistep")),
+        )
+    except VectorizeError as exc:
+        raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
+
+    meta = {
+        "id": new_id,
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "name": (src_meta.get("name") or job_id) + " (editat)",
+        "edited_from": job_id,
+        "prompt": prompt,
+        "mode": mode,
+        "preset": src_meta.get("preset"),
+        "simplify": src_meta.get("simplify"),
+        "max_colors": src_meta.get("max_colors"),
+        "upscale": up,
+        "sharpen": bool(src_meta.get("sharpen", True)),
+        "multistep": bool(src_meta.get("multistep")),
+        "clean": bool(src_meta.get("clean")),
+        "ocr": False,
+        "ocr_font": None,
+        "palette": src_meta.get("palette"),
+        "remove_bg": bool(src_meta.get("remove_bg")),
+        "palette_k": src_meta.get("palette_k"),
+        "text_clean": bool(src_meta.get("text_clean")),
+        "stats": stats,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"id": new_id, "urls": _job_urls(new_id), "stats": stats,
+            "edited_from": job_id, "prompt": prompt}
 
 @app.get("/api/jobs")
 def api_jobs(limit: int = 24):
