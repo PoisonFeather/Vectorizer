@@ -214,6 +214,27 @@ def _drop_border_blobs(mask: np.ndarray) -> np.ndarray:
     return out
 
 
+def bilateral_smooth(img: Image.Image, radius: int = 1, sigma_color: float = 22.0,
+                     sigma_space: float = 1.6) -> Image.Image:
+    """Edge-preserving smoothing (bilateral): kills grain/halo inside flat
+    areas without softening real edges."""
+    a = np.asarray(img.convert("RGB")).astype(np.float32)
+    h, w, _ = a.shape
+    ap = np.pad(a, ((radius, radius), (radius, radius), (0, 0)), mode="edge")
+    acc = np.zeros_like(a)
+    wsum = np.zeros((h, w), dtype=np.float32)
+    inv_c = 1.0 / (2.0 * sigma_color * sigma_color)
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            sw = float(np.exp(-(dx * dx + dy * dy) / (2.0 * sigma_space ** 2)))
+            sh = ap[radius + dy: radius + dy + h, radius + dx: radius + dx + w, :]
+            diff = sh - a
+            wgt = np.exp(-(diff * diff).sum(2) * inv_c) * sw
+            acc += sh * wgt[:, :, None]
+            wsum += wgt
+    return Image.fromarray((acc / wsum[:, :, None]).astype(np.uint8))
+
+
 def multistep_clean(img: Image.Image, palette: list[tuple[int, int, int]]) -> Image.Image:
     """Multi-step clean-up: snap to palette, then a 3x3 mode filter on labels.
 
@@ -520,6 +541,9 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if clean:
         # denoise before tracing: JPEG speckles become vector specks otherwise
         img = img.filter(ImageFilter.MedianFilter(3))
+
+    if multistep:
+        img = bilateral_smooth(img)
 
     palette_colors = 0
     palette_list: list[tuple[int, int, int]] | None = None
