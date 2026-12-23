@@ -516,6 +516,81 @@ def export_eps(pdf: Path, eps: Path) -> None:
         raise VectorizeError(f"exportul EPS a eșuat: {proc.stderr.strip()[:300]}")
 
 
+def _cmyk_rewrite_ops(content: bytes, neutral_tol: float = 0.15) -> bytes:
+    """Near-neutral CMYK fills -> K-only (GCR), TAC capped at 3.0."""
+    import re
+
+    def repl(mm):
+        c, m, y, k = (float(x) for x in mm.group(1, 2, 3, 4))
+        if max(c, m, y) - min(c, m, y) <= neutral_tol:
+            kk = 1 - (1 - c) * (1 - m) * (1 - y) * (1 - k)
+            return f"0 0 0 {kk:.3f} ".encode() + mm.group(5)
+        tot = c + m + y + k
+        if tot > 3.0:
+            f = (3.0 - k) / max(1e-6, c + m + y)
+            return f"{c * f:.3f} {m * f:.3f} {y * f:.3f} {k:.3f} ".encode() + mm.group(5)
+        return mm.group(0)
+
+    return re.sub(rb"([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+) (k|K)", repl, content)
+
+
+def cmyk_k_only(pdf: Path, neutral_tol: float = 0.15) -> int:
+    """Post-process a Ghostscript CMYK PDF: neutrals to K-only, TAC <= 300%."""
+    import re
+    import zlib
+
+    raw = pdf.read_bytes()
+    out = bytearray()
+    i = 0
+    changed = 0
+    fixes: dict[bytes, int] = {}
+    while True:
+        k = raw.find(b"stream", i)
+        if k < 0:
+            break
+        j = k + 6
+        if raw[j:j + 2] == b"\r\n":
+            j += 2
+        elif raw[j:j + 1] == b"\n":
+            j += 1
+        else:
+            i = k + 6
+            continue
+        e = raw.find(b"endstream", j)
+        if e < 0:
+            break
+        head = raw[i:k]
+        if b"FlateDecode" in head and b"/Length" in head:
+            try:
+                content = zlib.decompress(raw[j:e].rstrip(b"\r\n"))
+            except Exception:
+                content = None
+            if content is not None:
+                new = _cmyk_rewrite_ops(content, neutral_tol)
+                if new != content:
+                    comp = zlib.compress(new)
+                    ref = re.search(rb"/Length\s+(\d+)\s+\d+\s+R", head)
+                    if ref:
+                        fixes[ref.group(1)] = len(comp)
+                        head2 = head
+                    else:
+                        head2 = re.sub(rb"(/Length\s+)\d+", lambda m: m.group(1) + str(len(comp)).encode(), head, count=1)
+                    out += head2 + b"stream\n" + comp + b"\nendstream"
+                    changed += 1
+                    i = e + len(b"endstream")
+                    continue
+        out += raw[i:e + len(b"endstream")]
+        i = e + len(b"endstream")
+    out += raw[i:]
+    data = bytes(out)
+    for num, newlen in fixes.items():
+        pat = re.compile(rb"(\b" + num + rb" 0 obj\s*\r?\n)(\d+)(\s*\r?\n?\s*endobj)")
+        data = pat.sub(lambda m, n=newlen: m.group(1) + str(n).encode() + m.group(3), data, count=1)
+    if changed:
+        pdf.write_bytes(data)
+    return changed
+
+
 def export_cmyk(pdf: Path, out: Path) -> None:
     """PDF for print: convert RGB to DeviceCMYK with ghostscript."""
     proc = subprocess.run(
@@ -527,6 +602,7 @@ def export_cmyk(pdf: Path, out: Path) -> None:
     )
     if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
         raise VectorizeError(f"exportul CMYK a eșuat: {proc.stderr.strip()[:300]}")
+    cmyk_k_only(out)
 
 
 def count_paths(svg: Path) -> int:
