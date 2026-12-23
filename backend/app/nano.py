@@ -19,6 +19,19 @@ API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = os.environ.get("NANO_BANANA_MODEL", "gemini-nano-banana-3")
 
 
+SYSTEM_PROMPT = (
+    "You edit images inside a print-production pipeline. Apply ONLY the change "
+    "explicitly requested in the user's instruction. Everything else must stay "
+    "faithful to the supplied image: same layout, same typography and wording, "
+    "same colours, textures, lighting, shadows, objects, crop and resolution. "
+    "Do not restyle, redraw, upscale, sharpen or re-render the image. Do not add "
+    "or remove any element that was not requested. If a mask is supplied, modify "
+    "ONLY the white area; pixels in the black area must remain identical. Keep "
+    "text sharp, legible and unchanged except where the request asks for it. "
+    "The result is printed as-is, so avoid artefacts, halos and invented details."
+)
+
+
 class NanoError(RuntimeError):
     pass
 
@@ -70,6 +83,7 @@ def edit_image(img: Image.Image, prompt: str, model: str | None = None,
         parts.append(base)
 
     payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
     }

@@ -190,11 +190,11 @@ def api_set_nano_key(key: str = Form("")):
 
 @app.post("/api/jobs/{job_id}/edit")
 async def api_edit(job_id: str, prompt: str = Form(...)):
-    """Edit a job's image with nano banana (Gemini) and re-vectorize the result."""
+    """Edit a job's image with nano banana. The edited image becomes a new job
+    (preview only — export/vectorize is a separate, explicit step)."""
     from . import nano
 
-    src = JOBS / job_id
-    orig = src / "original.png"
+    orig = JOBS / job_id / "original.png"
     if not orig.exists():
         raise HTTPException(404, "job inexistent")
     if not prompt.strip():
@@ -204,66 +204,68 @@ async def api_edit(job_id: str, prompt: str = Form(...)):
     except nano.NanoError as exc:
         raise HTTPException(502, f"nano banana: {exc}")
 
-    src_meta: dict = {}
-    mp = src / "meta.json"
-    if mp.exists():
-        try:
-            src_meta = json.loads(mp.read_text(encoding="utf-8"))
-        except ValueError:
-            src_meta = {}
-
     new_id = uuid.uuid4().hex[:12]
     out_dir = JOBS / new_id
     out_dir.mkdir(parents=True, exist_ok=True)
     edited.save(out_dir / "original.png")
+    meta = {
+        "id": new_id,
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "name": job_id + " (editat)",
+        "edited_from": job_id,
+        "prompt": prompt,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"id": new_id, "original": f"/files/{new_id}/original.png",
+            "edited_from": job_id, "prompt": prompt}
 
-    up = src_meta.get("upscale") or 2
-    if up == 1:
-        up = 2
-    mode = "bw" if src_meta.get("mode") == "bw" else "color"
+
+@app.post("/api/jobs/{job_id}/export")
+def api_export(job_id: str, mode: str = Form("color"), preset: str = Form("detailed"),
+               simplify: float = Form(0), max_colors: int = Form(0),
+               upscale: int = Form(2), clean: int = Form(1), palette: int = Form(-1),
+               remove_bg: int = Form(0), palette_k: int = Form(48),
+               text_clean: int = Form(0), sharpen: int = Form(1), multistep: int = Form(0)):
+    """Vectorize the image of an existing job (e.g. after a nano banana edit)."""
+    orig = JOBS / job_id / "original.png"
+    if not orig.exists():
+        raise HTTPException(404, "job inexistent")
+    if mode not in MODES:
+        raise HTTPException(400, f"mod necunoscut: {mode}")
     try:
         stats = vectorize(
-            out_dir / "original.png", out_dir, mode=mode,
-            preset=src_meta.get("preset") or "detailed",
-            simplify=src_meta.get("simplify") if src_meta.get("simplify") is not None else 0,
-            max_colors=src_meta.get("max_colors") or None,
-            scale=float(up) if up else 2.0,
-            clean=bool(src_meta.get("clean")),
-            palette=(src_meta.get("palette") if src_meta.get("palette") is not None else -1) if mode == "color" else 0,
-            remove_bg=bool(src_meta.get("remove_bg")),
-            palette_k=src_meta.get("palette_k") or 16,
-            text_clean=bool(src_meta.get("text_clean")),
-            sharpen=bool(src_meta.get("sharpen", True)),
-            multistep=bool(src_meta.get("multistep")),
+            orig, JOBS / job_id, mode=mode,
+            preset=preset if mode == "color" else "logo",
+            simplify=simplify if mode == "color" else None,
+            max_colors=max_colors if mode == "color" else None,
+            scale=2.0 if upscale == 1 else (float(upscale) if upscale else 1.0),
+            clean=bool(clean),
+            palette=palette,
+            remove_bg=bool(remove_bg),
+            palette_k=palette_k,
+            text_clean=bool(text_clean),
+            sharpen=bool(sharpen),
+            multistep=bool(multistep),
         )
     except VectorizeError as exc:
         raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
 
-    meta = {
-        "id": new_id,
-        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "name": (src_meta.get("name") or job_id) + " (editat)",
-        "edited_from": job_id,
-        "prompt": prompt,
-        "mode": mode,
-        "preset": src_meta.get("preset"),
-        "simplify": src_meta.get("simplify"),
-        "max_colors": src_meta.get("max_colors"),
-        "upscale": up,
-        "sharpen": bool(src_meta.get("sharpen", True)),
-        "multistep": bool(src_meta.get("multistep")),
-        "clean": bool(src_meta.get("clean")),
-        "ocr": False,
-        "ocr_font": None,
-        "palette": src_meta.get("palette"),
-        "remove_bg": bool(src_meta.get("remove_bg")),
-        "palette_k": src_meta.get("palette_k"),
-        "text_clean": bool(src_meta.get("text_clean")),
-        "stats": stats,
-    }
-    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"id": new_id, "urls": _job_urls(new_id), "stats": stats,
-            "edited_from": job_id, "prompt": prompt}
+    mp = JOBS / job_id / "meta.json"
+    meta = {}
+    if mp.exists():
+        try:
+            meta = json.loads(mp.read_text(encoding="utf-8"))
+        except ValueError:
+            meta = {}
+    meta.update({"mode": mode, "preset": preset if mode == "color" else None,
+                 "simplify": simplify, "max_colors": max_colors, "upscale": upscale,
+                 "clean": bool(clean), "palette": palette, "remove_bg": bool(remove_bg),
+                 "palette_k": palette_k, "text_clean": bool(text_clean),
+                 "sharpen": bool(sharpen), "multistep": bool(multistep),
+                 "stats": stats})
+    mp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"id": job_id, "urls": _job_urls(job_id), "stats": stats}
+
 
 @app.get("/api/jobs")
 def api_jobs(limit: int = 24):
