@@ -98,16 +98,23 @@ def _mode_color(flat: np.ndarray) -> np.ndarray:
     return flat[code == mode].mean(0)
 
 
-def palette_snap(img: Image.Image, max_colors: int = 0,
-                 merge_dist: float = 35.0, min_cover: float = 0.02,
-                 erode_min: float = 0.12) -> Image.Image:
-    """Reduce the image to a flat palette — this is what kills the halo.
+def _clamp_rgb(c) -> tuple[int, int, int]:
+    """RGB tuple with values clamped to 0..255 (rounding can give 256)."""
+    r, g, b = (min(255, max(0, int(round(float(v))))) for v in c)
+    return (r, g, b)
+
+
+def detect_palette(img: Image.Image, max_colors: int = 0,
+                   merge_dist: float = 35.0, min_cover: float = 0.02,
+                   erode_min: float = 0.12) -> list[tuple[int, int, int]]:
+    """Colours of the image, ignoring anti-alias bands and JPEG noise.
 
     Works on the *content* colours (everything far from the dominant
-    background), so a big white area can no longer eat all the clusters.
+    background), so a big white area can't eat all the clusters.
     Anti-alias bands are dropped with an erosion test (they are thin: after
     two 3x3 erosions almost nothing is left; a real coloured shape survives).
-    ``max_colors`` > 0 keeps only N colours in total.
+    Returns ``[bg, ...]`` as RGB tuples; ``max_colors`` > 0 caps the total.
+    The list is then handed to vtracer (Config.palette) — no raster snapping.
     """
     arr = np.asarray(img.convert("RGB")).astype(np.float32)
     h, w, _ = arr.shape
@@ -115,13 +122,12 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
 
     # background = exact most frequent colour (average of its pixels)
     bg = _mode_color(flat)
+    pal: list[tuple[int, int, int]] = [_clamp_rgb(bg)]
 
     d_bg = np.linalg.norm(flat - bg, axis=1)
     content_mask = d_bg > 60.0
     content = flat[content_mask]
-    if len(content) < 200:
-        pal = np.array([bg], dtype=np.float32)
-    else:
+    if len(content) >= 200:
         rng = np.random.default_rng(0)
         samp = content if len(content) <= 60_000 else content[rng.choice(len(content), 60_000, replace=False)]
         cent, lab = _kmeans_colors(samp, k=min(10, len(samp)))
@@ -147,7 +153,6 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
         lab_img = lab_full.reshape(h, w)
         cmask = content_mask.reshape(h, w)
 
-        kept: list[np.ndarray] = []
         for j in range(len(merged_c)):
             m = (lab_img == j) & cmask
             n = int(m.sum())
@@ -156,18 +161,11 @@ def palette_snap(img: Image.Image, max_colors: int = 0,
             e = Image.fromarray((m * 255).astype(np.uint8))
             e = e.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))
             if float((np.asarray(e) > 128).sum()) / n >= erode_min:
-                kept.append(merged_c[j])
-        pal = np.array([bg] + kept, dtype=np.float32)
+                pal.append(_clamp_rgb(merged_c[j]))
 
     if max_colors and max_colors > 0:
         pal = pal[:max_colors]
-
-    assign = np.empty(len(flat), dtype=np.int32)
-    for s in range(0, len(flat), 400_000):
-        ch = flat[s:s + 400_000]
-        assign[s:s + 400_000] = (((ch[:, None, :] - pal[None, :, :]) ** 2).sum(2)).argmin(1)
-    res = pal[assign].reshape(h, w, 3).astype(np.uint8)
-    return Image.fromarray(res)
+    return pal
 
 
 def dominant_color(img: Image.Image) -> tuple[int, int, int]:
@@ -235,7 +233,8 @@ def _ensure_viewbox(svg: Path) -> None:
     svg.write_text(text, encoding="utf-8")
 
 
-def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=None) -> None:
+def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=None,
+                 palette: list[tuple[int, int, int]] | None = None) -> None:
     cp, ld, speckle = PRESETS.get(preset, PRESETS["logo"])
     kwargs = dict(
         colormode="color",
@@ -256,6 +255,9 @@ def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=No
             cfg_kwargs["simplify"] = float(simplify)
         if max_colors:
             cfg_kwargs["max_colors"] = int(max_colors)
+        if palette and len(palette) >= 2:
+            # let vtracer do the quantisation: fixed palette -> no AA halo
+            cfg_kwargs["palette"] = ["#%02x%02x%02x" % tuple(c) for c in palette]
         config = vtracer.Config(**cfg_kwargs)
         config.convert_file(str(src), str(dst))
     else:  # vtracer 0.6.x
@@ -338,10 +340,12 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         img = img.filter(ImageFilter.MedianFilter(3))
 
     palette_colors = 0
-    if palette:
-        # flat palette first: removes the anti-alias halo before tracing
-        img = palette_snap(img, max_colors=palette if palette > 0 else 0)
-        palette_colors = len(np.unique(np.asarray(img)[::8, ::8].reshape(-1, 3), axis=0))
+    palette_list: list[tuple[int, int, int]] | None = None
+    if palette and mode == "color":
+        # detect the flat palette; vtracer snaps to it itself (Config.palette)
+        cap = palette if palette > 0 else (max_colors if max_colors else 0)
+        palette_list = detect_palette(img, max_colors=cap)
+        palette_colors = len(palette_list)
 
     text_svg = ""
     ocr_lines = 0
@@ -360,7 +364,9 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if mode == "bw":
         _trace_bw(prepared, svg, out_dir, clean=clean)
     else:
-        _trace_color(prepared, svg, preset, simplify=simplify, max_colors=max_colors)
+        _trace_color(prepared, svg, preset, simplify=simplify,
+                     max_colors=None if palette_list else max_colors,
+                     palette=palette_list)
 
     if text_svg:
         from . import ocr as ocr_mod
