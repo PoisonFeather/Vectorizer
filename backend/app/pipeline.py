@@ -98,6 +98,13 @@ def _mode_color(flat: np.ndarray) -> np.ndarray:
     return flat[code == mode].mean(0, dtype=np.float64)
 
 
+def _detail_settings(k: int) -> dict:
+    """Higher 'Detaliu culori' (k) also relaxes the anti-alias filters:
+    watercolours/soft shading need more, closer clusters to keep their tints."""
+    t = min(1.0, max(0.0, (k - 8) / 24.0))
+    return {"merge_dist": 35 - 20 * t, "min_cover": 0.02 - 0.015 * t, "erode_min": 0.12 - 0.09 * t}
+
+
 def _clamp_rgb(c) -> tuple[int, int, int]:
     """RGB tuple with values clamped to 0..255 (rounding can give 256)."""
     r, g, b = (min(255, max(0, int(round(float(v))))) for v in c)
@@ -375,7 +382,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     if palette and mode == "color":
         # detect the flat palette; vtracer snaps to it itself (Config.palette)
         cap = palette if palette > 0 else (max_colors if max_colors else 0)
-        palette_list = detect_palette(img, max_colors=cap, k=palette_k)
+        palette_list = detect_palette(img, max_colors=cap, k=palette_k, **_detail_settings(palette_k))
         palette_colors = len(palette_list)
 
     sentinel = None
