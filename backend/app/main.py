@@ -56,6 +56,7 @@ async def api_vectorize(
     simplify: float = Form(0),
     max_colors: int = Form(0),
     upscale: int = Form(0),
+    clean: int = Form(0),
 ):
     if mode not in MODES:
         raise HTTPException(400, f"mod necunoscut: {mode}")
@@ -67,6 +68,8 @@ async def api_vectorize(
         raise HTTPException(400, "max_colors trebuie 0 (auto) sau între 2 și 256")
     if upscale not in (0, 1):
         raise HTTPException(400, "upscale trebuie 0 sau 1")
+    if clean not in (0, 1):
+        raise HTTPException(400, "clean trebuie 0 sau 1")
 
     raw = await file.read()
     if not raw:
@@ -98,6 +101,7 @@ async def api_vectorize(
             simplify=simplify if mode == "color" else None,
             max_colors=max_colors if mode == "color" else None,
             scale=2.0 if upscale else 1.0,
+            clean=bool(clean),
         )
     except VectorizeError as exc:
         raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
@@ -111,13 +115,14 @@ async def api_vectorize(
         "simplify": simplify if mode == "color" else None,
         "max_colors": max_colors if mode == "color" else None,
         "upscale": bool(upscale),
+        "clean": bool(clean),
         "stats": stats,
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 
     return {"id": job_id, "urls": _job_urls(job_id), "stats": stats, "mode": mode,
             "preset": meta["preset"], "simplify": meta["simplify"], "max_colors": meta["max_colors"],
-            "upscale": meta["upscale"]}
+            "upscale": meta["upscale"], "clean": meta["clean"]}
 
 
 @app.get("/api/jobs/{job_id}")

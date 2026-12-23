@@ -73,3 +73,13 @@ def test_upscale_doubles_dimensions(tmp_path):
     stats = vectorize(src, out, mode="color", preset="detailed", simplify=1, scale=2.0)
     assert (stats["width"], stats["height"]) == (1800, 1200)
     assert (out / "out.svg").exists()
+
+
+def test_clean_bw(tmp_path):
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "cleanbw"
+    stats = vectorize(src, out, mode="bw", clean=True)
+    assert (out / "out.svg").exists() and stats["paths"] > 0
+    out2 = tmp_path / "cleancolor"
+    stats2 = vectorize(src, out2, mode="color", preset="detailed", clean=True)
+    assert (out2 / "out.svg").exists() and stats2["paths"] > 0

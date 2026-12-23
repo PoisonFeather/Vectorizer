@@ -84,6 +84,9 @@
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="upscale" type="checkbox" style="width:18px;height:18px"> Upscale 2× (text mic)
     </label>
+    <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
+      <input id="clean" type="checkbox" style="width:18px;height:18px"> Curățare (reduce zgomot)
+    </label>
     <button id="go">Vectorizează</button>
   </div>
   <div id="err"></div>
@@ -117,6 +120,7 @@ const $ = s => document.querySelector(s);
 const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('#preset');
 const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
 const upscaleBox = $('#upscale');
+const cleanBox = $('#clean');
 const go = $('#go'), err = $('#err');
 let currentFile = null;
 
@@ -152,7 +156,7 @@ function showResult(j){
     s.width + '×' + s.height + ' px · ' + s.seconds + ' s · ' + s.paths + ' căi · SVG ' +
     kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes) +
     (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '') +
-    (j.upscale ? ' · upscale 2×' : '');
+    (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
   setClip();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
@@ -175,6 +179,7 @@ go.addEventListener('click', async () => {
   fd.append('simplify', simplify.value);
   fd.append('max_colors', maxcolors.value || '0');
   fd.append('upscale', upscaleBox.checked ? '1' : '0');
+  fd.append('clean', cleanBox.checked ? '1' : '0');
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import cairosvg
 import vtracer
-from PIL import Image
+from PIL import Image, ImageFilter
 
 # preset -> (color_precision, layer_difference, filter_speckle) for vtracer
 PRESETS: dict[str, tuple[int, int, int]] = {
@@ -144,14 +144,21 @@ def _trace_color(src: Path, dst: Path, preset: str, simplify=None, max_colors=No
     _ensure_viewbox(dst)
 
 
-def _trace_bw(src: Path, dst: Path, out_dir: Path) -> None:
+def _trace_bw(src: Path, dst: Path, out_dir: Path, clean: bool = False) -> None:
     gray = Image.open(src).convert("L")
+    if clean:
+        gray = gray.filter(ImageFilter.GaussianBlur(1.0))
     thr = otsu_threshold(gray)
     mask = gray.point(lambda p: 0 if p < thr else 255, mode="1")
+    if clean:
+        # opening (erode+dilate) drops specks and smooths the glyph outline
+        mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
     pbm = out_dir / "mask.pbm"
     mask.save(pbm)
     proc = subprocess.run(
-        ["potrace", "-s", "-t", "2", "-a", "1.0", "-O", "0.2", "-o", str(dst), str(pbm)],
+        ["potrace", "-s", "-t", "4" if clean else "2",
+         "-a", "0.8" if clean else "1.0", "-O", "0.5" if clean else "0.2",
+         "-o", str(dst), str(pbm)],
         capture_output=True,
         text=True,
     )
@@ -190,7 +197,7 @@ def count_paths(svg: Path) -> int:
 
 
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
-              simplify=None, max_colors=None, scale: float = 1.0) -> dict:
+              simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats."""
     if mode not in MODES:
         raise VectorizeError(f"mod necunoscut: {mode}")
@@ -198,12 +205,15 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     t0 = time.time()
 
     img = prepare(Image.open(src), scale=scale)
+    if clean:
+        # denoise before tracing: JPEG speckles become vector specks otherwise
+        img = img.filter(ImageFilter.MedianFilter(3))
     prepared = out_dir / "prepared.png"
     img.save(prepared)
 
     svg = out_dir / "out.svg"
     if mode == "bw":
-        _trace_bw(prepared, svg, out_dir)
+        _trace_bw(prepared, svg, out_dir, clean=clean)
     else:
         _trace_color(prepared, svg, preset, simplify=simplify, max_colors=max_colors)
 
