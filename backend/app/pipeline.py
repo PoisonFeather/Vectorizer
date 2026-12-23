@@ -104,7 +104,7 @@ def _clamp_rgb(c) -> tuple[int, int, int]:
     return (r, g, b)
 
 
-def detect_palette(img: Image.Image, max_colors: int = 0,
+def detect_palette(img: Image.Image, max_colors: int = 0, k: int = 16,
                    merge_dist: float = 35.0, min_cover: float = 0.02,
                    erode_min: float = 0.12) -> list[tuple[int, int, int]]:
     """Colours of the image, ignoring anti-alias bands and JPEG noise.
@@ -130,7 +130,7 @@ def detect_palette(img: Image.Image, max_colors: int = 0,
     if len(content) >= 200:
         rng = np.random.default_rng(0)
         samp = content if len(content) <= 60_000 else content[rng.choice(len(content), 60_000, replace=False)]
-        cent, lab = _kmeans_colors(samp, k=min(10, len(samp)))
+        cent, lab = _kmeans_colors(samp, k=min(k, len(samp)))
         cov = np.bincount(lab, minlength=len(cent)) / len(lab)
 
         merged_c: list[np.ndarray] = []
