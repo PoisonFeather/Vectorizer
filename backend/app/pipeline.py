@@ -50,7 +50,8 @@ def _flatten(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
-def prepare(img: Image.Image, upscale: bool = True, scale: float = 1.0) -> Image.Image:
+def prepare(img: Image.Image, upscale: bool = True, scale: float = 1.0,
+            sharpen: bool = False) -> Image.Image:
     """Flatten transparency, cap at 8 MP and (optionally) upscale.
 
     AI images are often 1024 px; tracing works better with a bit more room,
@@ -70,8 +71,12 @@ def prepare(img: Image.Image, upscale: bool = True, scale: float = 1.0) -> Image
         w, h = img.size
     if scale and scale > 1.0:
         nw, nh = int(w * scale), int(h * scale)
-        if nw * nh <= 8_000_000:
-            img = img.resize((nw, nh), LANCZOS)
+        if nw * nh > 12_000_000:
+            f = (12_000_000 / (w * h)) ** 0.5
+            nw, nh = int(w * f), int(h * f)
+        img = img.resize((nw, nh), LANCZOS)
+    if sharpen:
+        img = img.filter(ImageFilter.UnsharpMask(radius=2, percent=130, threshold=3))
     return img
 
 
@@ -478,7 +483,8 @@ def count_paths(svg: Path) -> int:
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
               ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0,
-              remove_bg: bool = False, palette_k: int = 16, text_clean: bool = True) -> dict:
+              remove_bg: bool = False, palette_k: int = 16, text_clean: bool = True,
+              sharpen: bool = False) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -490,7 +496,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
 
-    img = prepare(Image.open(src), scale=scale)
+    img = prepare(Image.open(src), scale=scale, sharpen=sharpen)
     if clean:
         # denoise before tracing: JPEG speckles become vector specks otherwise
         img = img.filter(ImageFilter.MedianFilter(3))

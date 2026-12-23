@@ -131,8 +131,16 @@
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px" id="tcLabel">
       <input id="textclean" type="checkbox" style="width:18px;height:18px" checked> Text curat (OCR)
     </label>
+    <label>Upscale (text mic)
+      <select id="upscale">
+        <option value="0">Fără</option>
+        <option value="2" selected>2×</option>
+        <option value="3">3×</option>
+        <option value="4">4×</option>
+      </select>
+    </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
-      <input id="upscale" type="checkbox" style="width:18px;height:18px" checked> Upscale 2× (text mic)
+      <input id="sharpen" type="checkbox" style="width:18px;height:18px" checked> Claritate (sharp)
     </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="removebg" type="checkbox" style="width:18px;height:18px"> Elimină fundalul
@@ -199,7 +207,7 @@
 
     <h3>1. Încarcă imaginea</h3>
     <p>Trage fișierul în pagină, dă click pe zonă sau lipește cu Ctrl+V.
-       Ideal 1500–2500 px lățime; sub 1000 px bifează „Upscale 2×”.</p>
+       Ideal 1500–2500 px lățime; sub 1000 px alege „Upscale” 2×–4×.</p>
 
     <h3>2. Setări recomandate</h3>
     <ul>
@@ -208,7 +216,8 @@
         <i>Normal (16)</i> la majoritatea; <i>Multe / Foarte multe (24–32)</i> la ilustrații cu multe nuanțe
         (piele, umbre, gradienturi).</li>
       <li><b>Simplificare: 0</b> — contururi fidele. Valori mari = fișier mai mic, dar colțurile se rotunjesc.</li>
-      <li><b>Upscale 2×</b> — bifat, mai ales la text mic / detalii fine.</li>
+      <li><b>Upscale</b> — 2× implicit; 3× / 4× pentru text mic sau detalii fine (mai lent).
+        <b>Claritate (sharp)</b> — accentuează marginile.</li>
       <li><b>Curățare</b> — pentru poze/JPEG cu zgomot.</li>
       <li><b>Elimină fundalul</b> — fundal transparent (print pe tricou / autocolant).</li>
       <li><b>Text curat (OCR)</b> — implicit: literele devin o singură culoare (hârtie + cerneală)
@@ -241,7 +250,8 @@
 const $ = s => document.querySelector(s);
 const drop = $('#drop'), fileInput = $('#file'), mode = $('#mode'), preset = $('#preset');
 const simplify = $('#simplify'), maxcolors = $('#maxcolors'), simplifyVal = $('#simplifyVal');
-const upscaleBox = $('#upscale');
+const upscaleSel = $('#upscale');
+const sharpenBox = $('#sharpen');
 const cleanBox = $('#clean');
 const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
@@ -296,7 +306,7 @@ function showResult(j){
     s.width + '×' + s.height + ' px · ' + s.seconds + ' s · ' + s.paths + ' căi · SVG ' +
     kb(s.svg_bytes) + ' · PDF ' + kb(s.pdf_bytes) + ' · EPS ' + kb(s.eps_bytes) +
     (j.simplify != null ? ' · simplif. ' + j.simplify + (j.max_colors ? ' · culori ≤ ' + j.max_colors : '') : '') +
-    (j.upscale ? ' · upscale 2×' : '') + (j.clean ? ' · curățat' : '') +
+    (j.upscale ? ' · upscale ' + (j.upscale === true ? 2 : j.upscale) + '×' : '') + (j.sharpen ? ' · sharp' : '') + (j.clean ? ' · curățat' : '') +
     (j.ocr ? ' · OCR ' + (s.ocr_lines || 0) + ' linii' : '') +
     (j.palette ? ' · paletă ' + (s.palette_colors || 0) + ' culori' : '') +
     (j.remove_bg ? ' · fundal eliminat' : '');
@@ -348,7 +358,8 @@ go.addEventListener('click', async () => {
   fd.append('preset', (paletteSel && paletteSel.value !== '0') ? 'detailed' : preset.value);
   fd.append('simplify', simplify.value);
   fd.append('max_colors', maxcolors.value || '0');
-  fd.append('upscale', upscaleBox.checked ? '1' : '0');
+  fd.append('upscale', upscaleSel ? upscaleSel.value : '2');
+  fd.append('sharpen', (sharpenBox && sharpenBox.checked) ? '1' : '0');
   fd.append('clean', cleanBox.checked ? '1' : '0');
   fd.append('remove_bg', removeBgBox.checked ? '1' : '0');
   fd.append('ocr', (ocrBox && ocrBox.checked) ? '1' : '0');
