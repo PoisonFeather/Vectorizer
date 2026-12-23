@@ -40,6 +40,7 @@ def _job_urls(job_id: str) -> dict:
         "svg": f"{base}/out.svg",
         "pdf": f"{base}/out.pdf",
         "eps": f"{base}/out.eps",
+        "cmyk": f"{base}/out_cmyk.pdf",
     }
 
 

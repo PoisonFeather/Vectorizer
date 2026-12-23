@@ -516,6 +516,19 @@ def export_eps(pdf: Path, eps: Path) -> None:
         raise VectorizeError(f"exportul EPS a eșuat: {proc.stderr.strip()[:300]}")
 
 
+def export_cmyk(pdf: Path, out: Path) -> None:
+    """PDF for print: convert RGB to DeviceCMYK with ghostscript."""
+    proc = subprocess.run(
+        ["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pdfwrite",
+         "-dPDFSETTINGS=/prepress", "-sColorConversionStrategy=CMYK",
+         "-sProcessColorModel=DeviceCMYK", "-dOverrideICC=true",
+         f"-sOutputFile={out}", str(pdf)],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+        raise VectorizeError(f"exportul CMYK a eșuat: {proc.stderr.strip()[:300]}")
+
+
 def count_paths(svg: Path) -> int:
     text = svg.read_text(encoding="utf-8", errors="ignore")
     return text.count("<path")
@@ -609,6 +622,8 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
     eps = out_dir / "out.eps"
     export_pdf(svg, pdf)
     export_eps(pdf, eps)
+    cmyk = out_dir / "out_cmyk.pdf"
+    export_cmyk(pdf, cmyk)
 
     return {
         "width": img.size[0],
@@ -617,6 +632,7 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         "svg_bytes": svg.stat().st_size,
         "pdf_bytes": pdf.stat().st_size,
         "eps_bytes": eps.stat().st_size,
+        "cmyk_bytes": cmyk.stat().st_size,
         "seconds": round(time.time() - t0, 2),
         "ocr_lines": ocr_lines,
         "palette_colors": palette_colors,

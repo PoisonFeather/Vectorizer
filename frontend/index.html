@@ -192,6 +192,7 @@
       <a id="dlsvg" download>↓ SVG</a>
       <a id="dlpdf" download>↓ PDF</a>
       <a id="dleps" download>↓ EPS</a>
+      <a id="dlcmyk" download>↓ PDF CMYK</a>
     </div>
   </section>
 
@@ -341,6 +342,7 @@ function showResult(j){
     (j.palette ? ' · paletă ' + (s.palette_colors || 0) + ' culori' : '') +
     (j.remove_bg ? ' · fundal eliminat' : '');
   $('#dlsvg').href = u.svg; $('#dlpdf').href = u.pdf; $('#dleps').href = u.eps;
+  if($('#dlcmyk') && u.cmyk) $('#dlcmyk').href = u.cmyk;
   setClip();
   loadHistory();
   $('#result').scrollIntoView({behavior:'smooth', block:'start'});
