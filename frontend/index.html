@@ -195,6 +195,17 @@
     </div>
   </section>
 
+  <section id="aiwrap" hidden style="margin-top:18px">
+    <div class="histhead">Editează cu AI (nano banana)</div>
+    <textarea id="aiprompt" rows="2" style="width:100%;font:inherit;padding:8px" placeholder="ex: mută floarea din stânga mai la dreapta"></textarea>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:8px">
+      <button id="aibtn" type="button">Editează</button>
+      <span id="aistatus" style="font-size:13px"></span>
+    </div>
+    <img id="aiimg" alt="editat" style="max-width:320px;margin-top:10px;display:none">
+    <div style="margin-top:8px"><button id="exportbtn" type="button" style="display:none">Exportă (vectorizează)</button></div>
+  </section>
+
   <section class="histwrap" id="histwrap" hidden>
     <div class="histhead">Ultimele conversii</div>
     <div id="hist" class="hist"></div>
@@ -307,7 +318,10 @@ window.addEventListener('paste', e => {
 
 function kb(n){ return n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : Math.round(n/1024)+' KB'; }
 
+let curJobId = null;
 function showResult(j){
+  curJobId = j.id;
+  const aiw = document.getElementById('aiwrap'); if(aiw) aiw.hidden = false;
   const u = j.urls, s = j.stats;
   $('#result').hidden = false;
   $('#orig').src = u.original + '?t=' + Date.now();
@@ -388,6 +402,60 @@ go.addEventListener('click', async () => {
   }
   go.disabled = false; go.textContent = 'Vectorizează';
 });
+
+function settingsFd(){
+  const fd = new FormData();
+  fd.append('mode', mode.value);
+  fd.append('preset', (paletteSel && paletteSel.value !== '0') ? 'detailed' : preset.value);
+  fd.append('simplify', simplify.value);
+  fd.append('max_colors', maxcolors.value || '0');
+  fd.append('upscale', upscaleSel ? upscaleSel.value : '2');
+  fd.append('sharpen', (sharpenBox && sharpenBox.checked) ? '1' : '0');
+  fd.append('multistep', (multistepBox && multistepBox.checked) ? '1' : '0');
+  fd.append('clean', cleanBox.checked ? '1' : '0');
+  fd.append('remove_bg', removeBgBox.checked ? '1' : '0');
+  fd.append('palette', paletteSel ? paletteSel.value : '0');
+  fd.append('palette_k', paletteK ? paletteK.value : '16');
+  fd.append('text_clean', (textCleanBox && textCleanBox.checked) ? '1' : '0');
+  return fd;
+}
+
+let editedJobId = null;
+(() => {
+  const aibtn = document.getElementById('aibtn'), exportbtn = document.getElementById('exportbtn');
+  const aiimg = document.getElementById('aiimg'), aistatus = document.getElementById('aistatus');
+  const aiprompt = document.getElementById('aiprompt');
+  if(!aibtn) return;
+  aibtn.addEventListener('click', async () => {
+    if(!curJobId) return;
+    const p = aiprompt.value.trim();
+    if(!p){ aistatus.textContent = 'Scrie ce să schimbe.'; return; }
+    aibtn.disabled = true; aistatus.textContent = 'Se editează… (poate dura ~1 min)';
+    try{
+      const fd = new FormData(); fd.append('prompt', p);
+      const r = await fetch('/api/jobs/' + curJobId + '/edit', { method: 'POST', body: fd });
+      let j = null; try{ j = await r.json(); }catch(e){}
+      if(!r.ok || !j || j.detail) throw new Error((j && j.detail) || ('HTTP ' + r.status));
+      editedJobId = j.id;
+      aiimg.src = j.original + '?t=' + Date.now();
+      aiimg.style.display = '';
+      exportbtn.style.display = '';
+      aistatus.textContent = 'Gata. Verifică imaginea, apoi Exportă.';
+    }catch(e){ aistatus.textContent = 'Eroare: ' + e.message; }
+    aibtn.disabled = false;
+  });
+  exportbtn.addEventListener('click', async () => {
+    if(!editedJobId) return;
+    exportbtn.disabled = true; exportbtn.textContent = 'Se vectorizează…';
+    try{
+      const r = await fetch('/api/jobs/' + editedJobId + '/export', { method: 'POST', body: settingsFd() });
+      let j = null; try{ j = await r.json(); }catch(e){}
+      if(!r.ok || !j || j.detail) throw new Error((j && j.detail) || ('HTTP ' + r.status));
+      showResult(j);
+    }catch(e){ aistatus.textContent = 'Eroare: ' + e.message; }
+    exportbtn.disabled = false; exportbtn.textContent = 'Exportă (vectorizează)';
+  });
+})();
 
 loadHistory();
 syncPresetUi();

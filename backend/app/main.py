@@ -264,7 +264,11 @@ def api_export(job_id: str, mode: str = Form("color"), preset: str = Form("detai
                  "sharpen": bool(sharpen), "multistep": bool(multistep),
                  "stats": stats})
     mp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"id": job_id, "urls": _job_urls(job_id), "stats": stats}
+    return {"id": job_id, "urls": _job_urls(job_id), "stats": stats,
+            "simplify": simplify, "max_colors": max_colors, "upscale": upscale,
+            "sharpen": bool(sharpen), "clean": bool(clean), "palette": palette,
+            "remove_bg": bool(remove_bg), "text_clean": bool(text_clean),
+            "palette_k": palette_k, "multistep": bool(multistep)}
 
 
 @app.get("/api/jobs")
