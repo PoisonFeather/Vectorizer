@@ -189,7 +189,7 @@ def api_set_nano_key(key: str = Form("")):
 
 
 @app.post("/api/jobs/{job_id}/edit")
-async def api_edit(job_id: str, prompt: str = Form(...)):
+async def api_edit(job_id: str, prompt: str = Form(...), mask: UploadFile | None = File(None)):
     """Edit a job's image with nano banana. The edited image becomes a new job
     (preview only — export/vectorize is a separate, explicit step)."""
     from . import nano
@@ -199,8 +199,19 @@ async def api_edit(job_id: str, prompt: str = Form(...)):
         raise HTTPException(404, "job inexistent")
     if not prompt.strip():
         raise HTTPException(400, "prompt gol")
+    base_img = Image.open(orig).convert("RGB")
+    mk = None
+    if mask is not None:
+        raw = await mask.read()
+        if raw:
+            try:
+                mk = Image.open(io.BytesIO(raw)).convert("L")
+                if mk.size != base_img.size:
+                    mk = mk.resize(base_img.size)
+            except Exception:
+                raise HTTPException(400, "masca nu e o imagine validă")
     try:
-        edited = nano.edit_image(Image.open(orig), prompt)
+        edited = nano.edit_image(base_img, prompt, mask=mk)
     except nano.NanoError as exc:
         raise HTTPException(502, f"nano banana: {exc}")
 

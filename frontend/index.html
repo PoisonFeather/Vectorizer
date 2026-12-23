@@ -198,6 +198,11 @@
   <section id="aiwrap" hidden style="margin-top:18px">
     <div class="histhead">Editează cu AI (nano banana)</div>
     <textarea id="aiprompt" rows="2" style="width:100%;font:inherit;padding:8px" placeholder="ex: mută floarea din stânga mai la dreapta"></textarea>
+    <div id="maskwrap" style="position:relative;display:none;margin-top:8px">
+      <img id="mimg" style="max-width:340px;display:block" alt="zonă">
+      <canvas id="mcan" style="position:absolute;left:0;top:0;cursor:crosshair"></canvas>
+    </div>
+    <div id="maskhint" style="font-size:12px;opacity:.75"></div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:8px">
       <button id="aibtn" type="button">Editează</button>
       <span id="aistatus" style="font-size:13px"></span>
@@ -322,6 +327,7 @@ let curJobId = null;
 function showResult(j){
   curJobId = j.id;
   const aiw = document.getElementById('aiwrap'); if(aiw) aiw.hidden = false;
+  const mm = document.getElementById('mimg'); if(mm){ mm.src = u.original + '?t=' + Date.now(); const mw = document.getElementById('maskwrap'); if(mw) mw.style.display = ''; }
   const u = j.urls, s = j.stats;
   $('#result').hidden = false;
   $('#orig').src = u.original + '?t=' + Date.now();
@@ -455,6 +461,26 @@ let editedJobId = null;
     }catch(e){ aistatus.textContent = 'Eroare: ' + e.message; }
     exportbtn.disabled = false; exportbtn.textContent = 'Exportă (vectorizează)';
   });
+})();
+
+(() => {
+  const mimg = document.getElementById('mimg'), mcan = document.getElementById('mcan'), hint = document.getElementById('maskhint');
+  if(!mimg || !mcan) return;
+  let drag = null, rect = null;
+  function draw(){ const g = mcan.getContext('2d'); g.clearRect(0,0,mcan.width,mcan.height); if(rect){ g.fillStyle='rgba(220,0,0,.30)'; g.fillRect(rect.x,rect.y,rect.w,rect.h); g.strokeStyle='#b00'; g.lineWidth=1; g.strokeRect(rect.x,rect.y,rect.w,rect.h); } }
+  function fit(){ mcan.width = mimg.clientWidth; mcan.height = mimg.clientHeight; rect = null; draw(); if(hint) hint.textContent = 'Trage un dreptunghi peste zona de modificat (opțional).'; }
+  mimg.addEventListener('load', fit); if(mimg.complete && mimg.clientWidth) fit();
+  mcan.addEventListener('pointerdown', e => { const r = mcan.getBoundingClientRect(); drag = {x: e.clientX - r.left, y: e.clientY - r.top}; });
+  mcan.addEventListener('pointermove', e => { if(!drag) return; const r = mcan.getBoundingClientRect(); const x = Math.min(Math.max(e.clientX - r.left, 0), mcan.width), y = Math.min(Math.max(e.clientY - r.top, 0), mcan.height); rect = {x: Math.min(drag.x,x), y: Math.min(drag.y,y), w: Math.abs(x-drag.x), h: Math.abs(y-drag.y)}; draw(); });
+  window.addEventListener('pointerup', () => { drag = null; });
+  window.getMaskBlob = async () => {
+    if(!rect || rect.w < 4 || rect.h < 4 || !mimg.naturalWidth) return null;
+    const c = document.createElement('canvas'); c.width = mimg.naturalWidth; c.height = mimg.naturalHeight;
+    const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0,0,c.width,c.height); g.fillStyle = '#fff';
+    const sx = c.width / mcan.width, sy = c.height / mcan.height;
+    g.fillRect(rect.x*sx, rect.y*sy, rect.w*sx, rect.h*sy);
+    return await new Promise(res => c.toBlob(res, 'image/png'));
+  };
 })();
 
 loadHistory();
