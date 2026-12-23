@@ -175,6 +175,107 @@ def detect_palette(img: Image.Image, max_colors: int = 0, k: int = 16,
     return pal
 
 
+def _drop_border_blobs(mask: np.ndarray) -> np.ndarray:
+    """Keep only ink blobs that don't touch the word-box border.
+
+    Decorations (leaves, petals) cut by the bounding box survive inside the
+    rectangle but touch its edge; glyph strokes don't.
+    """
+    from collections import deque
+
+    h, w = mask.shape
+    seen = np.zeros((h, w), dtype=bool)
+    out = mask.copy()
+    for y in range(h):
+        for x in range(w):
+            if not mask[y, x] or seen[y, x]:
+                continue
+            comp, q, border = [], deque([(y, x)]), False
+            seen[y, x] = True
+            while q:
+                cy, cx = q.popleft()
+                comp.append((cy, cx))
+                if cy == 0 or cy == h - 1 or cx == 0 or cx == w - 1:
+                    border = True
+                for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                    if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        q.append((ny, nx))
+            if border:
+                for cy, cx in comp:
+                    out[cy, cx] = False
+    return out
+
+
+def flatten_text(img: Image.Image, palette: list[tuple[int, int, int]],
+                 work_dir: Path) -> tuple[Image.Image, int]:
+    """Force OCR-detected words to 2 colours (paper + ink).
+
+    Watercolour / shaded lettering otherwise gets one palette tone per shade
+    (mottled letters). Words keep their shapes; inside each word box every
+    palette colour is snapped to the closest of {background, ink}.
+    """
+    from .ocr import tesseract_lines
+
+    arr = np.asarray(img.convert("RGB")).astype(np.int32)
+    out = arr.copy()
+    h, w, _ = arr.shape
+    pal = np.array(palette, dtype=np.int32)
+    flat = arr.reshape(-1, 3)
+    lab = np.empty(len(flat), dtype=np.int32)
+    for s in range(0, len(flat), 400_000):
+        ch = flat[s:s + 400_000]
+        lab[s:s + 400_000] = (((ch[:, None, :] - pal[None, :, :]) ** 2).sum(2)).argmin(1)
+    lab = lab.reshape(h, w)
+
+    lines = tesseract_lines(img, work_dir)
+    done = 0
+    for ln in lines:
+        words = ln.get("words", [])
+        hline = max((w["h"] for w in words), default=0)
+        # 1-2 letter tokens far from any neighbour are decoration read as text (leaf "Ae")
+        isolated = set()
+        for k, wd in enumerate(words):
+            if len(wd["text"].strip()) > 2:
+                continue
+            gaps = []
+            if k > 0:
+                gaps.append(wd["x"] - (words[k - 1]["x"] + words[k - 1]["w"]))
+            if k + 1 < len(words):
+                gaps.append(words[k + 1]["x"] - (wd["x"] + wd["w"]))
+            if not gaps or min(gaps) > 1.2 * hline:
+                isolated.add(id(wd))
+        for wd in words:
+            if id(wd) in isolated:
+                continue
+            if wd["conf"] >= 0 and wd["conf"] < 55:
+                continue
+            x0, y0 = max(0, wd["x"] - 2), max(0, wd["y"] - 2)
+            x1, y1 = min(w, wd["x"] + wd["w"] + 2), min(h, wd["y"] + wd["h"] + 2)
+            cell = lab[y0:y1, x0:x1]
+            n = cell.size
+            if n < 9:
+                continue
+            cov = np.bincount(cell.ravel(), minlength=len(pal)) / n
+            bg_i = int(cov.argmax())
+            cand = [i for i in range(len(pal)) if i != bg_i and cov[i] >= 0.005]
+            if not cand:
+                continue
+            ink_i = max(cand, key=lambda i: int(((pal[i] - pal[bg_i]) ** 2).sum()))
+            if int(((pal[ink_i] - pal[bg_i]) ** 2).sum()) < 60 * 60:
+                continue
+            remap = np.array([
+                ink_i if int(((c - pal[ink_i]) ** 2).sum()) < int(((c - pal[bg_i]) ** 2).sum()) else bg_i
+                for c in pal
+            ], dtype=np.int32)
+            hit = remap[cell] == ink_i
+            hit = _drop_border_blobs(hit)
+            out[y0:y1, x0:x1] = pal[np.where(hit, ink_i, bg_i)]
+            done += 1
+
+    return Image.fromarray(out.astype(np.uint8)), done
+
+
 def dominant_color(img: Image.Image) -> tuple[int, int, int]:
     """Exact most frequent colour — the background."""
     flat = np.asarray(img.convert("RGB")).reshape(-1, 3)
@@ -360,7 +461,7 @@ def count_paths(svg: Path) -> int:
 def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo",
               simplify=None, max_colors=None, scale: float = 1.0, clean: bool = False,
               ocr: bool = False, ocr_font: str = "DejaVu Sans", palette: int = 0,
-              remove_bg: bool = False, palette_k: int = 16) -> dict:
+              remove_bg: bool = False, palette_k: int = 16, text_clean: bool = True) -> dict:
     """Trace *src* into out_dir/out.svg (+ out.pdf, out.eps) and return stats.
 
     With ``ocr=True`` the text lines are detected (tesseract), wiped from the
@@ -384,6 +485,10 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         cap = palette if palette > 0 else (max_colors if max_colors else 0)
         palette_list = detect_palette(img, max_colors=cap, k=palette_k, **_detail_settings(palette_k))
         palette_colors = len(palette_list)
+
+    text_flats = 0
+    if palette_list and text_clean:
+        img, text_flats = flatten_text(img, palette_list, out_dir)
 
     sentinel = None
     if remove_bg and mode == "color" and palette_list:
@@ -438,4 +543,5 @@ def vectorize(src: Path, out_dir: Path, mode: str = "color", preset: str = "logo
         "ocr_lines": ocr_lines,
         "palette_colors": palette_colors,
         "bg_removed": bg_removed,
+        "text_flats": text_flats,
     }

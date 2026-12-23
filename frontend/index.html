@@ -127,6 +127,9 @@
         <option value="32">Foarte multe (32)</option>
       </select>
     </label>
+    <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px" id="tcLabel">
+      <input id="textclean" type="checkbox" style="width:18px;height:18px" checked> Text curat (OCR)
+    </label>
     <label style="flex-direction:row;align-items:center;gap:8px;padding-bottom:10px">
       <input id="upscale" type="checkbox" style="width:18px;height:18px" checked> Upscale 2× (text mic)
     </label>
@@ -207,6 +210,8 @@
       <li><b>Upscale 2×</b> — bifat, mai ales la text mic / detalii fine.</li>
       <li><b>Curățare</b> — pentru poze/JPEG cu zgomot.</li>
       <li><b>Elimină fundalul</b> — fundal transparent (print pe tricou / autocolant).</li>
+      <li><b>Text curat (OCR)</b> — implicit: literele devin o singură culoare (hârtie + cerneală)
+        în loc de petice; debifează dacă strică un decor.</li>
       <li><b>Tip vector: Alb-negru</b> — doar pentru tăiere / gravare (o singură culoare).</li>
     </ul>
 
@@ -241,6 +246,7 @@ const removeBgBox = $('#removebg');
 const ocrBox = $('#ocr'), ocrFont = $('#ocrfont');
 const paletteSel = $('#palette');
 const paletteK = $('#palettek');
+const textCleanBox = $('#textclean');
 
 // when a palette is active the preset's colour settings don't apply any more
 // (vtracer gets the fixed palette) — only filter_speckle from 'detailed'
@@ -250,6 +256,8 @@ function syncPresetUi(){
   if(label) label.style.display = active ? 'none' : '';
   const pkLabel = document.getElementById('pkLabel');
   if(pkLabel) pkLabel.style.display = active ? '' : 'none';
+  const tcLabel = document.getElementById('tcLabel');
+  if(tcLabel) tcLabel.style.display = active ? '' : 'none';
 }
 if(paletteSel) paletteSel.addEventListener('change', syncPresetUi);
 const go = $('#go'), err = $('#err');
@@ -346,6 +354,7 @@ go.addEventListener('click', async () => {
   fd.append('ocr_font', ocrFont ? ocrFont.value : 'DejaVu Sans');
   fd.append('palette', paletteSel ? paletteSel.value : '0');
   fd.append('palette_k', paletteK ? paletteK.value : '16');
+  fd.append('text_clean', (textCleanBox && textCleanBox.checked) ? '1' : '0');
   try{
     const r = await fetch('/api/vectorize', { method:'POST', body: fd });
     let j = null; try{ j = await r.json(); }catch(e){}

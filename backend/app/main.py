@@ -62,6 +62,7 @@ async def api_vectorize(
     palette: int = Form(0),
     remove_bg: int = Form(0),
     palette_k: int = Form(16),
+    text_clean: int = Form(1),
 ):
     if mode not in MODES:
         raise HTTPException(400, f"mod necunoscut: {mode}")
@@ -83,6 +84,8 @@ async def api_vectorize(
         raise HTTPException(400, "remove_bg trebuie 0 sau 1")
     if not (2 <= palette_k <= 64):
         raise HTTPException(400, "palette_k trebuie între 2 și 64")
+    if text_clean not in (0, 1):
+        raise HTTPException(400, "text_clean trebuie 0 sau 1")
 
     raw = await file.read()
     if not raw:
@@ -120,6 +123,7 @@ async def api_vectorize(
             palette=palette,
             remove_bg=bool(remove_bg),
             palette_k=palette_k,
+            text_clean=bool(text_clean),
         )
     except VectorizeError as exc:
         raise HTTPException(500, f"vectorizarea a eșuat: {exc}")
@@ -139,6 +143,7 @@ async def api_vectorize(
         "palette": palette if palette else None,
         "remove_bg": bool(remove_bg),
         "palette_k": palette_k if palette else None,
+        "text_clean": bool(text_clean),
         "stats": stats,
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -146,7 +151,7 @@ async def api_vectorize(
     return {"id": job_id, "urls": _job_urls(job_id), "stats": stats, "mode": mode,
             "preset": meta["preset"], "simplify": meta["simplify"], "max_colors": meta["max_colors"],
             "upscale": meta["upscale"], "clean": meta["clean"], "ocr": meta["ocr"],
-            "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"]}
+            "ocr_font": meta["ocr_font"], "palette": meta["palette"], "remove_bg": meta["remove_bg"], "palette_k": meta["palette_k"], "text_clean": meta["text_clean"]}
 
 
 @app.get("/api/jobs")
