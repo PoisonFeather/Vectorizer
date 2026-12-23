@@ -50,13 +50,13 @@
 <body>
 <header>
   <div class="brand">Vectorizer</div>
-  <div class="sub">imagine → vector · SVG / PDF / EPS pentru producție</div>
+  <div class="sub">Vectorizare automată a imaginilor · export SVG / PDF / EPS pentru producție</div>
 </header>
 <main>
   <div id="drop" class="drop">
     <input id="file" type="file" accept="image/*" hidden>
-    <div class="big">Aruncă imaginea aici</div>
-    <div class="small">sau click ca să alegi din calculator · merge și Ctrl+V din clipboard</div>
+    <div class="big">Trageți imaginea aici</div>
+    <div class="small">sau faceți click pentru a selecta un fișier · PNG, JPG, WebP · Ctrl+V din clipboard</div>
   </div>
 
   <div class="opts">
@@ -107,8 +107,8 @@
   </section>
 
   <div class="hint">
-    Textul iese ca forme vectoriale (fidel vizual). Exporturile sunt full-colour (color) sau monocolor (alb-negru),
-    pentru print, tăiere sau gravare. Imaginea nu părăsește serverul homelab.
+    Textul iese ca forme vectoriale (fidel vizual). Exporturile sunt full-colour (culoare) sau monocolor (alb-negru),
+    pentru print, tăiere sau gravare. Imaginile sunt procesate local și nu părăsesc serverul.
   </div>
 </main>
 
@@ -127,7 +127,7 @@ function setFile(f){
   currentFile = f;
   drop.classList.add('has');
   drop.querySelector('.big').textContent = f.name;
-  drop.querySelector('.small').textContent = (f.size/1024).toFixed(0) + ' KB — apasă „Vectorizează”';
+  drop.querySelector('.small').textContent = (f.size/1024).toFixed(0) + ' KB — apăsați „Vectorizează”';
   err.textContent = '';
 }
 
@@ -165,7 +165,7 @@ function setClip(){
 $('#slider').addEventListener('input', setClip);
 
 go.addEventListener('click', async () => {
-  if(!currentFile) { err.textContent = 'Alege întâi o imagine.'; return; }
+  if(!currentFile) { err.textContent = 'Selectați mai întâi o imagine.'; return; }
   err.textContent = '';
   go.disabled = true; go.textContent = 'Se vectorizează…';
   const fd = new FormData();
