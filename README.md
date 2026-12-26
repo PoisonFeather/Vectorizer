@@ -83,8 +83,12 @@ Sau în containerul de build: `docker run --rm vectorizer:dev python -m pytest -
   pipeline-ul adaugă `viewBox="0 0 W H"` după trace ca SVG-ul să scaleze corect.
 - `hierarchical='cutout'` — formele sunt decupate una din alta (fără cusături între zone).
 - Imagini > **8 MP** sunt redimensionate înainte de trace (memorie ~250 MB la 6 MP).
-- Export: cairosvg scrie PDF/EPS **RGB** (fără CMYK/ICC). Pentru tipar cu spot-uri reale trebuie
-  probă / conversie separată.
+- Export: SVG, EPS și PDF-ul normal sunt **RGB** (cairosvg, fără profile ICC). Pentru tipar,
+  fiecare job produce și **`out_cmyk.pdf`** (butonul „↓ PDF CMYK"): ghostscript convertește în
+  `DeviceCMYK` (`/prepress`), apoi `cmyk_k_only()` din `pipeline.py` trece neutrele (spread CMY
+  ≤ 0,15) în **K-only** (GCR: k' = 1−∏(1−c)(1−m)(1−y)(1−k)) și plafonează **TAC la 300%**
+  (scalând CMY). Fără profile ICC și fără spot-uri reale — pentru spot/Die-cut trebuie probă
+  separată.
 - Textul iese ca forme vectoriale; OCR + „fă text editabil” e următorul pas.
 
 ## Idei / următorii pași

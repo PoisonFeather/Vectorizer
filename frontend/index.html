@@ -257,7 +257,9 @@
         Fie sursă mai mare, fie textul se rescrie în Corel/Illustrator.</li>
       <li><b>Gradienturile</b> devin benzi plate — e în natura vectorizării.</li>
       <li>Fundalul pare schimbat? Verifică să nu fie „Paletă” pe „Dezactivat”.</li>
-      <li>Exporturile sunt <b>RGB</b> (fără CMYK).</li>
+      <li>SVG, EPS și PDF-ul simplu sunt <b>RGB</b>. Pentru tipar e butonul <b>↓ PDF CMYK</b>:
+        culorile ies în CMYK, neutrele (gri/negru) devin <b>doar negru (GCR)</b>, iar cerneala
+        totală e plafonată la <b>300% (TAC)</b>. Fără profile ICC / spot-uri reale.</li>
     </ul>
 
     <h3>4. Fișiere</h3>
@@ -265,6 +267,7 @@
       <li><b>SVG</b> — editare (Corel, Illustrator, Inkscape)</li>
       <li><b>PDF</b> — print</li>
       <li><b>EPS</b> — tipografie / tăiere</li>
+      <li><b>PDF CMYK</b> — tipar (GCR pe neutre, TAC ≤ 300%)</li>
     </ul>
 
     <h3>5. Dacă nu iese bine</h3>
